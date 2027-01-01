@@ -1338,7 +1338,7 @@ private fun EditorPageContent(
         if (state.pendingClockFont != null) onNavigate(EditorPage.Widgets) else pictures.clock.onOpen()
     }
     var canvasGrid by rememberSaveable { mutableStateOf(false) }
-    var canvasSnap by rememberSaveable { mutableStateOf(false) }
+    var canvasSnap by rememberSaveable { mutableStateOf(CanvasAlignment().snap) }
     var canvasGuides by rememberSaveable { mutableStateOf(true) }
     when (page) {
         EditorPage.Canvas -> CanvasWorkspace(
@@ -1517,7 +1517,7 @@ private fun CanvasWorkspace(
     }
     if (showAlignment) {
         CanvasAlignmentDialog(alignment, onAlignment, AlignmentBox(0, 0, snapshot.preview.width, snapshot.preview.height),
-            selected, snapshot.canvasWidgets, onPlaceWidget, { showAlignment = false })
+            selected, snapshot.widgets, onPlaceWidget, { showAlignment = false })
     }
     val picks = state.multiSelection.mapNotNull { index ->
         snapshot.widgets.firstOrNull { it.globalIndex == index }
@@ -1703,6 +1703,9 @@ private fun CanvasFace(
                 Modifier.height(CanvasPlayToggleHeight).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                TextButton(onClick = onOpenAlignment) {
+                    Text(stringResource(R.string.editor_canvas_alignment), style = MaterialTheme.typography.labelMedium)
+                }
                 TextButton(onClick = onOpenSamples, enabled = !state.isWorking && !state.directInstall.isActive) {
                     Text(stringResource(R.string.editor_sample_data), style = MaterialTheme.typography.labelMedium)
                 }
@@ -1713,9 +1716,6 @@ private fun CanvasFace(
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
-                }
-                TextButton(onClick = onOpenAlignment) {
-                    Text(stringResource(R.string.editor_canvas_alignment), style = MaterialTheme.typography.labelMedium)
                 }
                 if (animated) {
                     TextButton(onClick = { playing = !playing }) {
@@ -4861,7 +4861,7 @@ internal fun DirectWatchCanvas(
     // from under the finger — so it trailed the finger by however far it had overshot,
     // for the rest of the drag. The clamp belongs on the way out, not in the running total.
     var dragTrack by remember(snapshot.selectedVariant.basename) { mutableStateOf(Offset.Zero) }
-    var dragGuides by remember(snapshot.selectedVariant.basename) { mutableStateOf<Pair<Float?, Float?>>(null to null) }
+    var dragAlignment by remember(snapshot.selectedVariant.basename) { mutableStateOf<Pair<AlignedAxis?, AlignedAxis?>>(null to null) }
     val latestAlignment by rememberUpdatedState(alignment)
     val latestEnabled by rememberUpdatedState(enabled)
     // Everything the gesture handlers read has to come through `rememberUpdatedState`.
@@ -4988,7 +4988,7 @@ internal fun DirectWatchCanvas(
                         // show only 10 px, and dragging that slice back in moved the start
                         // point off it before the hit test ran, so the drag found nothing.
                         onDragStart = { down, _, _ ->
-                            dragGuides = null to null
+                            dragAlignment = null to null
                             val position = down.position
                             // A set moves with the arrows, together. Dragging one member
                             // would pull it out of the arrangement the set is for.
@@ -5041,45 +5041,48 @@ internal fun DirectWatchCanvas(
                                 } ?: return@detectDragGestures
                                 val startX = (widget.originX + widget.x).toFloat()
                                 val startY = (widget.originY + widget.y).toFloat()
+                                val bounds = widget.visualBounds
+                                val visibleX = keepOnFace(widget, bounds.width, horizontal = true)
+                                val visibleY = keepOnFace(widget, bounds.height, horizontal = false)
                                 val horizontal = stepDragAxis(
                                     track = dragTrack.x,
                                     delta = amount.x * current.preview.width / size.width,
                                     starting = startX,
-                                    extent = widget.visualBounds.width,
+                                    extent = bounds.width,
                                     canvasExtent = current.preview.width,
                                     drawOffset = widget.visualOffsetX,
-                                    keepVisible = keepOnFace(widget, widget.visualBounds.width, horizontal = true),
+                                    keepVisible = visibleX,
                                 )
                                 val vertical = stepDragAxis(
                                     track = dragTrack.y,
                                     delta = amount.y * current.preview.height / size.height,
                                     starting = startY,
-                                    extent = widget.visualBounds.height,
+                                    extent = bounds.height,
                                     canvasExtent = current.preview.height,
                                     drawOffset = widget.visualOffsetY,
-                                    keepVisible = keepOnFace(widget, widget.visualBounds.height, horizontal = false),
+                                    keepVisible = visibleY,
                                 )
                                 dragTrack = Offset(horizontal.track, vertical.track)
                                 draggingPosition = Offset(horizontal.position, vertical.position)
                                 val settings = latestAlignment
                                 if (settings != null && (settings.snap || settings.guides)) {
-                                    val peers = current.canvasWidgets.asSequence().filter { it.globalIndex != draggingIndex }
-                                        .map { it.alignmentBox() }.toList()
-                                    val sx = alignDragAxis(horizontal.position + widget.visualOffsetX, widget.visualBounds.width,
-                                        listOf(0 to current.preview.width) + peers.map { it.left to it.width }, settings)
-                                    val sy = alignDragAxis(vertical.position + widget.visualOffsetY, widget.visualBounds.height,
-                                        listOf(0 to current.preview.height) + peers.map { it.top to it.height }, settings)
-                                    val snapped = Offset(
-                                        constrainDragCoordinate(sx.position - widget.visualOffsetX, startX,
-                                            widget.visualBounds.width, current.preview.width, widget.visualOffsetX,
-                                            keepOnFace(widget, widget.visualBounds.width, horizontal = true)),
-                                        constrainDragCoordinate(sy.position - widget.visualOffsetY, startY,
-                                            widget.visualBounds.height, current.preview.height, widget.visualOffsetY,
-                                            keepOnFace(widget, widget.visualBounds.height, horizontal = false)),
-                                    )
-                                    draggingPosition = snapped
-                                    dragGuides = sx.line.takeIf { snapped.x == sx.position - widget.visualOffsetX } to
-                                        sy.line.takeIf { snapped.y == sy.position - widget.visualOffsetY }
+                                    val peers = stationaryAlignmentPeers(current.widgets, draggingIndex).map { it.alignmentBox() }
+                                    val sx = alignDragAxis(horizontal.position, bounds.width,
+                                        listOf(0 to current.preview.width) + peers.map { it.left to it.width },
+                                        settings, widget.visualOffsetX, dragAlignment.first,
+                                    ) { proposed ->
+                                        constrainDragCoordinate(proposed, startX, bounds.width,
+                                            current.preview.width, widget.visualOffsetX, visibleX)
+                                    }
+                                    val sy = alignDragAxis(vertical.position, bounds.height,
+                                        listOf(0 to current.preview.height) + peers.map { it.top to it.height },
+                                        settings, widget.visualOffsetY, dragAlignment.second,
+                                    ) { proposed ->
+                                        constrainDragCoordinate(proposed, startY, bounds.height,
+                                            current.preview.height, widget.visualOffsetY, visibleY)
+                                    }
+                                    draggingPosition = Offset(sx.position, sy.position)
+                                    dragAlignment = sx to sy
                                 }
                             }
                         },
@@ -5298,10 +5301,10 @@ internal fun DirectWatchCanvas(
                             (y * scaleY).coerceAtLeast(0f)), selectedGuideColor, badgeMeasurer)
                     }
                 }
-                if (draggingIndex >= 0) {
-                    dragGuides.first?.let { drawLine(selectedGuideColor, Offset(it * scaleX, 0f),
+                if (draggingIndex >= 0 && alignment?.guides == true) {
+                    dragAlignment.first?.line?.let { drawLine(selectedGuideColor, Offset(it * scaleX, 0f),
                         Offset(it * scaleX, size.height), strokeWidth = 2.dp.toPx()) }
-                    dragGuides.second?.let { drawLine(selectedGuideColor, Offset(0f, it * scaleY),
+                    dragAlignment.second?.line?.let { drawLine(selectedGuideColor, Offset(0f, it * scaleY),
                         Offset(size.width, it * scaleY), strokeWidth = 2.dp.toPx()) }
                 }
             }

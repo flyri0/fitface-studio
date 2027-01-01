@@ -31,11 +31,41 @@ class WidgetHitTest {
     }
 
     @Test fun dragSnapPrefersAReferenceAndUsesTheGridWhenNoReferenceIsClose() {
-        val settings = CanvasAlignment(grid = true, snap = true, guides = true)
-        assertEquals(AlignedAxis(21f, 35f), alignDragAxis(19f, 14, listOf(35 to 20), settings))
+        val settings = CanvasAlignment(grid = true)
+        assertEquals(AlignedAxis(21f, 35f, lockedToObject = true), alignDragAxis(19f, 14, listOf(35 to 20), settings))
         assertEquals(AlignedAxis(24f, 24f), alignDragAxis(22f, 14, listOf(90 to 20), settings))
         assertEquals(AlignedAxis(20.6f, 35f), alignDragAxis(20.6f, 14, listOf(35 to 20), settings.copy(snap = false)))
     }
+
+    @Test fun snappedEdgeHoldsWhileTheFingerWaversAndReleasesWhenPulledAway() {
+        val settings = CanvasAlignment()
+        val peers = listOf(80 to 40)
+        val locked = alignDragAxis(74f, 20, peers, settings)
+        assertEquals(AlignedAxis(80f, 80f, lockedToObject = true), locked)
+        assertEquals(locked, alignDragAxis(72f, 20, peers, settings, previous = locked))
+        assertEquals(AlignedAxis(68f), alignDragAxis(68f, 20, peers, settings, previous = locked))
+    }
+
+    @Test fun centreSnapDrawsTheSameWholePixelThatTheDropWillStore() {
+        val aligned = alignDragAxis(117f, 21, listOf(0 to 256), CanvasAlignment(), drawOffset = -4)
+        assertEquals(AlignedAxis(122f, 128f, lockedToObject = true), aligned)
+    }
+
+    @Test fun snapFindsTheNearestReachableGuideAndUsesTheDrawnEdgeForTheGrid() {
+        val settings = CanvasAlignment(grid = true)
+        val constrained = alignDragAxis(4f, 16, listOf(0 to 128, 8 to 20), settings) { it.coerceIn(4f, 100f) }
+        assertEquals(AlignedAxis(8f, 8f, lockedToObject = true), constrained)
+        assertEquals(AlignedAxis(45f, 48f), alignDragAxis(46f, 16, emptyList(), settings, drawOffset = 3))
+    }
+
+    @Test fun onlyStationaryWidgetsCanBeAlignmentReferences() {
+        val anchor = guide(1, 10, 10, 34, 20)
+        val attached = guide(2, 30, 30, 10, 10).copy(alignedToGlobalIndex = 1)
+        val descendant = guide(3, 50, 50, 10, 10).copy(alignedToGlobalIndex = 2)
+        val other = guide(4, 70, 70, 10, 10)
+        assertEquals(listOf(other), stationaryAlignmentPeers(listOf(anchor, attached, descendant, other), 1))
+    }
+
     @Test fun rotatedCornersAreSelectableAndMovementClampsTheirVisualBounds() {
         val rotated = guide(3, 50, 60, 80, 30).copy(type = 13, rotationTenths = 900,
             rotationKind = WidgetRotationKind.TEXT)

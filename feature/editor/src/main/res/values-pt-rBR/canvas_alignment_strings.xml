@@ -1,0 +1,15 @@
+<resources>
+    <string name="editor_canvas_alignment">Alinhamento</string>
+    <string name="editor_canvas_grid">Mostrar grade de 8 px</string>
+    <string name="editor_canvas_snap">Encaixar nas bordas e nos centros</string>
+    <string name="editor_canvas_guides">Mostrar guias de alinhamento</string>
+    <string name="editor_align_to">Alinhar com %1$s</string>
+    <string name="editor_align_canvas">a tela</string>
+    <string name="editor_align_reference_widget">#%1$d · %2$s</string>
+    <string name="editor_align_left">Esquerda</string>
+    <string name="editor_align_center">Centro</string>
+    <string name="editor_align_right">Direita</string>
+    <string name="editor_align_top">Topo</string>
+    <string name="editor_align_middle">Meio</string>
+    <string name="editor_align_bottom">Base</string>
+</resources>

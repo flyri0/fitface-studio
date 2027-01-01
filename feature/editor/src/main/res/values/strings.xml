@@ -192,7 +192,7 @@
     <string name="editor_image_blink_second">1 second</string>
     <string name="editor_canvas_alignment">Alignment</string>
     <string name="editor_canvas_grid">Show 8 px grid</string>
-    <string name="editor_canvas_snap">Snap while dragging</string>
+    <string name="editor_canvas_snap">Snap to edges and centres</string>
     <string name="editor_canvas_guides">Show alignment guides</string>
     <string name="editor_align_to">Align to %1$s</string>
     <string name="editor_align_canvas">canvas</string>
