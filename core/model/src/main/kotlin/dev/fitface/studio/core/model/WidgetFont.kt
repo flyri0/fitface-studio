@@ -18,4 +18,4 @@ enum class FirmwareFont(val selector: Int, val sizes: List<Int>) {
 }
 
 /** A numbered binding can also contain a stock selector or size outside the picker. */
-data class CompositeFont(val selector: Int, val pixelSize: Int)
+data class WidgetFont(val selector: Int, val pixelSize: Int)

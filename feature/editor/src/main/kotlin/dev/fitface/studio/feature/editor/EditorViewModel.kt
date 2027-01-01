@@ -46,7 +46,7 @@ import dev.fitface.studio.core.model.UserMessage
 import dev.fitface.studio.core.model.VariantKind
 import dev.fitface.studio.core.model.WatchFaceException
 import dev.fitface.studio.core.model.WidgetGuide
-import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.SpriteFrame
 import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.WidgetResizeStepPercent
@@ -2248,14 +2248,14 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    fun setSelectedCompositeFont(font: CompositeFont) {
+    fun setSelectedWidgetFont(font: WidgetFont) {
         val current = mutableState.value
         if (current.isWorking || current.multiSelection.isNotEmpty()) return
         val snapshot = current.snapshot ?: return
         val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
-        if (widget.compositeFont == null) return
+        if (widget.widgetFont == null) return
         operate {
-            repository.setCompositeFont(snapshot.selectedVariant.basename, widget.globalIndex,
+            repository.setWidgetFont(snapshot.selectedVariant.basename, widget.globalIndex, widget.type,
                 widget.sequenceId, widget.x, widget.y, font, current.applyWidgetEditsToAllStyles)
         }
     }

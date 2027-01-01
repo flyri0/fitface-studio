@@ -20,6 +20,7 @@ import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
 import dev.fitface.studio.core.model.pictureAddedBytes
 import dev.fitface.studio.core.model.WidgetPlacement
+import dev.fitface.studio.core.model.widgetSizeAt
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
 import java.io.ByteArrayOutputStream
@@ -162,6 +163,20 @@ class PictureWidgetRepositoryTest {
         val binding = FontBinding.parse(editedContainer.entryByBasename("font_${date.fontBindingIndex}.bin"))
         assertEquals(15, binding.family)
         assertEquals(32, binding.pixelSize)
+    }
+
+    @Test fun replacementResolutionUsesOriginalSpriteDimensionsAfterResize() = runBlocking {
+        val original = repository.openPackage(face("00011"))
+        val sprite = original.widgets.first { it.sequenceId == 3 && it.frameCount == 10 }
+        val variant = original.selectedVariant.basename
+        val size = requireNotNull(widgetSizeAt(sprite.originalWidth, sprite.originalHeight, 95, sprite.resizeKind))
+        val updated = repository.resizeWidget(variant, sprite.globalIndex, sprite.type, sprite.sequenceId,
+            sprite.x, sprite.y, size.width, size.height, false)
+        val resized = updated.widgets.single { it.globalIndex == sprite.globalIndex }
+        val target = SpriteFrameTarget(updated.projectId, variant, resized.globalIndex, resized.sequenceId, resized.x, resized.y)
+        val frame = repository.spriteFrames(target).first()
+        assertEquals(sprite.originalWidth to sprite.originalHeight, frame.originalWidth to frame.originalHeight)
+        assertEquals(size.width to size.height, frame.preview.width to frame.preview.height)
     }
 
     @Test fun aPictureArrivesWhereItWasPlacedAndCostsWhatWasShown() = runBlocking {

@@ -252,6 +252,10 @@ data class WidgetRecord(
     /** Which `font_N.bin` a text widget draws with, or null for a type that has none. */
     val fontBindingIndex: Int? get() = fontBindingField?.let(::byteAt)
 
+    /** The secondary time-zone Value chooses a font in firmware and ignores its binding byte. */
+    val usesNumberedFont: Boolean
+        get() = widgetType == WIDGET_COMP || (widgetType == WIDGET_PAIR && sourceId != 116)
+
     /**
      * Locale-dictionary items this record reads, as far as they can be known statically.
      *

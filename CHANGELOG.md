@@ -31,8 +31,8 @@ How to write this changelog
 
 Added:
 
-- Select a Sprite and tap **Frames** below the canvas to replace or restore its individual images.
-- Select a Composite widget and tap **Font** on the canvas to choose a built-in watch font and size, including LED Digital with a segmented preview.
+- Select a Sprite and tap **Frames** below the canvas to replace or restore its images. The editor shows the original frame size for a replacement.
+- Select a Value or Composite and tap **Font** on the canvas to choose a built-in watch font and size, including LED Digital with a segmented preview.
 - Change the colour of saved pictures and clock sprites from **Colour**, and restore their original colours.
 
 ## 0.3.2 (code `32`) — 2026-12-04

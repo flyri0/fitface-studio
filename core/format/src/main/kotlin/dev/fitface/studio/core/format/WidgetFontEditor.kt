@@ -1,18 +1,19 @@
 package dev.fitface.studio.core.format
 
 import dev.fitface.studio.core.model.AOD_ENTRY_NAME
-import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.FirmwareFont
 
-/** Points Composite records at a firmware font while protecting other users of their old bindings. */
-object CompositeFontEditor {
+/** Points text records at a firmware font while protecting other users of their old bindings. */
+object WidgetFontEditor {
     fun setFont(
         source: Fit3Container,
         targetIndices: Map<String, Int>,
+        widgetType: Int,
         sequenceId: Int,
         x: Int,
         y: Int,
-        font: CompositeFont,
+        font: WidgetFont,
         slots: FontSlots,
     ): StructuralEdit? {
         if (FirmwareFont.entries.none { it.selector == font.selector && font.pixelSize in it.sizes }) {
@@ -24,7 +25,7 @@ object CompositeFontEditor {
         val names = variants.filter { (it == AOD_ENTRY_NAME) == (selected == AOD_ENTRY_NAME) }
         val targets = StyleWidgetMatch.resolve(source, names, targetIndices) { entry, records ->
             records.singleOrNull {
-                it.globalIndex == targetIndices[entry.basename] && it.widgetType == WIDGET_COMP &&
+                it.globalIndex == targetIndices[entry.basename] && it.widgetType == widgetType && it.usesNumberedFont &&
                     it.sequenceId == sequenceId && it.x == x && it.y == y
             }
         }
@@ -44,7 +45,9 @@ object CompositeFontEditor {
 
         val selectedBinding = targets.first().second.fontBindingIndex?.let(bindings::getOrNull)
             ?: throw Fit3FormatException("The selected widget's font binding is missing.")
-        val changes = targets.filter { (_, record) -> bindingOf(record)?.let { !matches(it) } == true }
+        val changes = targets.filter { (_, record) ->
+            record.usesNumberedFont && bindingOf(record)?.let { !matches(it) } == true
+        }
         if (changes.isEmpty()) return null
         val existing = parsed.indexOfFirst(::matches)
         val replacements = linkedMapOf<Int, ByteArray>()

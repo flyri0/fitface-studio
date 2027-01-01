@@ -12,6 +12,8 @@ data class SpriteFrameTarget(
 data class SpriteFrame(
     val index: Int,
     val preview: PreviewFrame,
+    val originalWidth: Int,
+    val originalHeight: Int,
     val linkedIndices: List<Int>,
     val sharedWithWidgets: Boolean,
     val edited: Boolean,

@@ -1,6 +1,6 @@
 package dev.fitface.studio.core.format
 
-import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.WidgetFont
 import java.nio.file.Files
 import java.nio.file.Path
 import org.junit.Assert.*
@@ -83,26 +83,46 @@ class WidgetColorTest {
         FaceEditor.recolorWidgetAcrossStyles(c, names, it.globalIndex, it.widgetType, it.sequenceId, it.x, it.y, color)
     }
 
-    @Test fun aCompositeFontReusesSlotsAndKeepsItsSharedOriginalAndAod() {
+    @Test fun aWidgetFontReusesSlotsAndKeepsItsSharedOriginalAndAod() {
         val base = container(comp(), pair(index = 1).apply { this[0x28] = 0 })
         val binding = ByteArray(FontBinding.SIZE).apply { putU32(0x58, 24) }
         val original = StructuralEditor.rebuild(base, emptyMap(), mapOf("font_0.bin" to binding)).container
         val slots = FontSlots.of(original, null)
         val targets = linkedMapOf(style to 0, "style1.bin" to 0, "aod.bin" to 0)
-        val edited = requireNotNull(CompositeFontEditor.setFont(original, targets, 0, 20, 40,
-            CompositeFont(15, 32), slots)).container
+        val edited = requireNotNull(WidgetFontEditor.setFont(original, targets, WIDGET_COMP, 0, 20, 40,
+            WidgetFont(15, 32), slots)).container
         assertArrayEquals(binding, edited.entryByBasename("font_0.bin").data)
         assertEquals(1, first(edited).fontBindingIndex)
         assertEquals(1, first(edited, "style1.bin").fontBindingIndex)
         assertEquals(0, first(edited, "aod.bin").fontBindingIndex)
         assertEquals(0, FaceRecordParser.scanWidgets(edited.entryByBasename(style)).last().fontBindingIndex)
         assertTrue(FaceResources.variantEntries(edited).all { StyleHeader.parse(it).fontBindingCount == 2 })
-        val next = requireNotNull(CompositeFontEditor.setFont(edited, targets, 0, 20, 40,
-            CompositeFont(2, 24), slots)).container
+        val next = requireNotNull(WidgetFontEditor.setFont(edited, targets, WIDGET_COMP, 0, 20, 40,
+            WidgetFont(2, 24), slots)).container
         assertEquals(edited.fileSize, next.fileSize)
         assertEquals(2, FontBinding.parse(next.entryByBasename("font_1.bin")).family)
         assertThrows(Fit3FormatException::class.java) {
-            CompositeFontEditor.setFont(next, targets, 0, 20, 40, CompositeFont(15, 24), slots)
+            WidgetFontEditor.setFont(next, targets, WIDGET_COMP, 0, 20, 40, WidgetFont(15, 24), slots)
+        }
+    }
+
+    @Test fun aValueFontChangesOnlyItsBindingAndTheSecondaryTimeZoneIsRefused() {
+        val base = container(pair(sequence = 29).apply { this[0x28] = 0 },
+            pair(index = 1, sequence = 116).apply { this[0x28] = 0 })
+        val binding = ByteArray(FontBinding.SIZE).apply { putU32(0x58, 24) }
+        val original = StructuralEditor.rebuild(base, emptyMap(), mapOf("font_0.bin" to binding)).container
+        val slots = FontSlots.of(original, null)
+        val font = WidgetFont(15, 32)
+        val edited = requireNotNull(WidgetFontEditor.setFont(original, mapOf(style to 0), WIDGET_PAIR,
+            29, 20, 40, font, slots)).container
+        val before = original.entryByBasename(style).data
+        val after = edited.entryByBasename(style).data
+        assertEquals(listOf(0x11, first(original).fieldOffset(0x28)), before.indices.filter { before[it] != after[it] })
+        assertEquals(1, first(edited).fontBindingIndex)
+        assertEquals(0, first(edited, "style1.bin").fontBindingIndex)
+        assertArrayEquals(binding, edited.entryByBasename("font_0.bin").data)
+        assertThrows(Fit3FormatException::class.java) {
+            WidgetFontEditor.setFont(original, mapOf(style to 1), WIDGET_PAIR, 116, 20, 40, font, slots)
         }
     }
 

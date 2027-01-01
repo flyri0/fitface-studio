@@ -2,7 +2,7 @@ package dev.fitface.studio.core.data
 
 import dev.fitface.studio.core.format.BackgroundImporter
 import dev.fitface.studio.core.format.ContainerEntry
-import dev.fitface.studio.core.format.CompositeFontEditor
+import dev.fitface.studio.core.format.WidgetFontEditor
 import dev.fitface.studio.core.format.FaceEditor
 import dev.fitface.studio.core.format.FaceRecordParser
 import dev.fitface.studio.core.format.FontSlots
@@ -14,8 +14,9 @@ import dev.fitface.studio.core.format.Fit3Container
 import dev.fitface.studio.core.format.StructuralEditor
 import dev.fitface.studio.core.format.SpriteFrameArtwork
 import dev.fitface.studio.core.format.WidgetPreviewSample
+import dev.fitface.studio.core.format.WidgetTextResources
 import dev.fitface.studio.core.model.PreviewFrame
-import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.WidgetGuide
 import dev.fitface.studio.core.model.WidgetImageLayer
 import dev.fitface.studio.core.model.WidgetPlacement
@@ -76,13 +77,36 @@ class CanvasIntegrityTest {
         val source = Fit3Container.parse(Files.readAllBytes(requireNotNull(path)))
         val style = "style0.bin"
         val widget = FaceRecordParser.scanWidgets(source.entryByBasename(style)).single { it.globalIndex == 5 }
-        val changed = requireNotNull(CompositeFontEditor.setFont(source, mapOf(style to widget.globalIndex),
-            widget.sequenceId, widget.x, widget.y, CompositeFont(15, 32), FontSlots.of(source, null))).container
+        val changed = requireNotNull(WidgetFontEditor.setFont(source, mapOf(style to widget.globalIndex),
+            widget.widgetType, widget.sequenceId, widget.x, widget.y, WidgetFont(15, 32), FontSlots.of(source, null))).container
         fun render(container: Fit3Container, variant: String) = WidgetPreviewComposer.compose(
             container.entryByBasename(variant), container.entries, WidgetTextRasterizer::render,
         ).composed.argb
         assertTrue(!render(source, style).contentEquals(render(changed, style)))
         org.junit.Assert.assertArrayEquals(render(source, "aod.bin"), render(changed, "aod.bin"))
+    }
+
+    @Test fun switchingAValueToLedDigitalKeepsTheReadingAndRedrawsTheSelectedStyle() {
+        val path = containers.singleOrNull { it.fileName.toString() == "SM-R390_00106_256x402.bin" }
+        assumeTrue("needs catalogue face 00106", path != null)
+        val original = Fit3Container.parse(Files.readAllBytes(requireNotNull(path)))
+        val name = "style0.bin"
+        val entry = original.entryByBasename(name)
+        val target = FaceRecordParser.scanWidgets(entry).single { it.sourceId == 29 && it.widgetType == 5 }
+        val changed = requireNotNull(WidgetFontEditor.setFont(original, mapOf(name to target.globalIndex),
+            target.widgetType, target.sequenceId, target.x, target.y, WidgetFont(15, 32), FontSlots.of(original, null))).container
+        val after = changed.entryByBasename(name)
+        val updated = FaceRecordParser.scanWidgets(after).single { it.globalIndex == target.globalIndex }
+        val oldText = requireNotNull(WidgetTextResources(original.entries).text(entry, target))
+        val newText = requireNotNull(WidgetTextResources(changed.entries).text(after, updated))
+        assertEquals(oldText.text, newText.text)
+        assertEquals(15, newText.font.family)
+        assertEquals(32, newText.font.pixelSize)
+        fun render(container: Fit3Container, variant: String) =
+            WidgetPreviewComposer.compose(container.entryByBasename(variant), container.entries, WidgetTextRasterizer::render)
+                .composed.argb
+        assertTrue(!render(original, name).contentEquals(render(changed, name)))
+        org.junit.Assert.assertArrayEquals(render(original, "style1.bin"), render(changed, "style1.bin"))
     }
 
     @Test fun replacingTheSampleWeatherFrameChangesItsOwnCanvasPixels() {

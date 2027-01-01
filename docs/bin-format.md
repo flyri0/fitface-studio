@@ -628,7 +628,9 @@ image record.
 **Frames** below the canvas opens **Edit sprite frames**, which shows the table in slot order and replaces the raster referenced by
 the chosen slot in the selected variant. It keeps the reading source, count, slot mapping,
 format and geometry. Multiple slots or widgets that point at the same raster share the
-replacement. PNG, JPEG and WebP images are scaled to the original raster's dimensions.
+replacement. The editor shows the original raster's dimensions as the recommended image
+size, including when the canvas is showing a resized or turned version. PNG, JPEG and WebP
+images are scaled to those original dimensions.
 RGB565 uses black behind transparency, RGB565+A preserves alpha, and Indexed8 reserves a
 transparent palette entry where needed. The editor stores the replacement samples by
 original raster so they survive resizing, rotation, and reopening.
@@ -1190,13 +1192,15 @@ size (median ratio 1.2). Font size lives at binding `+0x58`; 122/180 bindings se
 one widget per style, 58 serve 2–5, and 32 are shared between numbered styles and
 AOD. The widget resize controls change the size of supported artwork and geometry.
 
-### Changing a Composite's firmware font
+### Changing a Value or Composite's firmware font
 
 The canvas **Font** button and **Edit widget** offer the families and dedicated sizes in
 [Font bindings](#font-bindings--92-bytes).
-`CompositeFontEditor` reuses an equivalent binding, overwrites a free appended binding, or
-appends one and synchronizes every variant's binding count. It writes the selected Composite's
-`+0x5E` reference and leaves its layout, colour, dictionary references and data sources intact.
+`WidgetFontEditor` reuses an equivalent binding, overwrites a free appended binding, or
+appends one and synchronizes every variant's binding count. It updates the selected Value's
+`+0x28` or Composite's `+0x5E` binding reference. The record's layout, colour, dictionary
+references and data sources are preserved. Value source 116 chooses its font in firmware
+and has no font control.
 Vendor bindings and import baselines are preserved. Matching styles follow the editor's scope
 and always-on edits are isolated. The phone draws approximate glyphs, including a seven-segment
 approximation for the digits of LED Digital at 32 px. Glyph coverage depends on the watch's family

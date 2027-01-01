@@ -72,6 +72,7 @@ internal fun SpriteFramesDialog(
                         modifier = Modifier.align(Alignment.CenterHorizontally).size(104.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
+                    Text(stringResource(R.string.editor_sprite_frame_resolution, frame.originalWidth, frame.originalHeight))
                     if (frame.linkedIndices.isNotEmpty()) {
                         Text(stringResource(R.string.editor_sprite_frames_linked,
                             frame.linkedIndices.joinToString(", ") { (it + 1).toString() }))

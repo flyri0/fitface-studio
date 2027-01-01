@@ -17,7 +17,7 @@ import dev.fitface.studio.core.format.ArtworkFont
 import dev.fitface.studio.core.format.ArtworkTint
 import dev.fitface.studio.core.format.BackgroundImporter
 import dev.fitface.studio.core.format.ClockDigits
-import dev.fitface.studio.core.format.CompositeFontEditor
+import dev.fitface.studio.core.format.WidgetFontEditor
 import dev.fitface.studio.core.format.BackgroundImportEdit
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
@@ -84,7 +84,7 @@ import dev.fitface.studio.core.model.TextFont
 import dev.fitface.studio.core.model.ClockFontPreview
 import dev.fitface.studio.core.model.ClockFontRequest
 import dev.fitface.studio.core.model.ClockPart
-import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.SpriteFrame
 import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.TextPicture
@@ -2166,20 +2166,21 @@ class WatchFaceRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun setCompositeFont(
+    override suspend fun setWidgetFont(
         styleName: String,
         globalIndex: Int,
+        widgetType: Int,
         sequenceId: Int,
         x: Int,
         y: Int,
-        font: CompositeFont,
+        font: WidgetFont,
         applyToAllStyles: Boolean,
     ): EditorSnapshot = withContext(Dispatchers.Default) {
         mutex.withLock {
             val current = requireSession()
             val indices = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
-            val edit = CompositeFontEditor.setFont(
-                current.currentContainer, indices, sequenceId, x, y, font, current.fontSlots(),
+            val edit = WidgetFontEditor.setFont(
+                current.currentContainer, indices, widgetType, sequenceId, x, y, font, current.fontSlots(),
             ) ?: return@withLock current.labelled(current.snapshot(styleName))
             commit(
                 current,
@@ -2188,10 +2189,10 @@ class WatchFaceRepositoryImpl @Inject constructor(
                     edit.changedPayloadBytes,
                     edit.changedStyles,
                     sizeDelta = edit.sizeDelta,
-                    operation = "Composite font changed " + editScope(styleName, applyToAllStyles),
+                    operation = "Firmware font changed " + editScope(styleName, applyToAllStyles),
                 ),
                 styleName,
-                kind = EditKind.COMPOSITE_FONT,
+                kind = EditKind.WIDGET_FONT,
             )
         }
     }
@@ -2234,8 +2235,16 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val saved = current.identities().spriteFrames?.get(sprite.key).orEmpty()
             sprite.images.mapIndexed { index, image ->
                 val original = sprite.origins.getValue(image.index)
-                SpriteFrame(index, previews.getValue(image.index), positions.getValue(image.index).filter { it != index },
-                    image.index in used, original.index in saved, original.format == IMAGE_RGB565)
+                SpriteFrame(
+                    index = index,
+                    preview = previews.getValue(image.index),
+                    originalWidth = original.width,
+                    originalHeight = original.height,
+                    linkedIndices = positions.getValue(image.index).filter { it != index },
+                    sharedWithWidgets = image.index in used,
+                    edited = original.index in saved,
+                    opaque = original.format == IMAGE_RGB565,
+                )
             }
         }
     }
@@ -4306,9 +4315,8 @@ class WatchFaceRepositoryImpl @Inject constructor(
                     clockPart = clock[widget.globalIndex]?.set?.part,
                     // No lineage yet means nothing was edited, so no font is saved.
                     clockFont = clock[widget.globalIndex]?.let { lineage?.font(it.key)?.name },
-                    compositeFont = if (widget.category != WidgetCategory.COMPOSITE) null else
-                        texts.binding(currentRecords.getValue(widget.globalIndex))
-                            ?.let { CompositeFont(it.family, it.pixelSize) },
+                    widgetFont = currentRecords.getValue(widget.globalIndex).takeIf { it.usesNumberedFont }
+                        ?.let(texts::binding)?.let { WidgetFont(it.family, it.pixelSize) },
                     canTintArtwork = widget.globalIndex in artworkKeys,
                     artworkTint = artworkKeys[widget.globalIndex]?.let { lineage?.artworkTints?.get(it)?.colour },
                 )

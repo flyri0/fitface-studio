@@ -847,8 +847,8 @@ data class WidgetGuide(
     /** The font its pictures were redrawn in, when they were. */
     val clockFont: ClockFontName? = null,
     val supportMessage: String,
-    /** Current numbered font binding of a Composite widget. */
-    val compositeFont: CompositeFont? = null,
+    /** Current numbered font binding of an editable Value or Composite. */
+    val widgetFont: WidgetFont? = null,
     val canTintArtwork: Boolean = false,
     val artworkTint: Int? = null,
 ) {
@@ -955,7 +955,7 @@ enum class EditKind {
 
     /** The clock's pictures redrawn in another font, or back in their own. */
     CLOCK_FONT,
-    COMPOSITE_FONT,
+    WIDGET_FONT,
     SPRITE_FRAME,
 }
 
@@ -1626,9 +1626,9 @@ interface WatchFaceRepository {
         group: Long? = null): EditorSnapshot =
         throw UnsupportedOperationException("Widget rotation is unavailable")
 
-    suspend fun setCompositeFont(styleName: String, globalIndex: Int, sequenceId: Int,
-        x: Int, y: Int, font: CompositeFont, applyToAllStyles: Boolean): EditorSnapshot =
-        throw UnsupportedOperationException("Composite font editing is unavailable")
+    suspend fun setWidgetFont(styleName: String, globalIndex: Int, widgetType: Int, sequenceId: Int,
+        x: Int, y: Int, font: WidgetFont, applyToAllStyles: Boolean): EditorSnapshot =
+        throw UnsupportedOperationException("Firmware font editing is unavailable")
 
     suspend fun spriteFrames(target: SpriteFrameTarget): List<SpriteFrame> =
         throw UnsupportedOperationException("Sprite frame editing is unavailable")

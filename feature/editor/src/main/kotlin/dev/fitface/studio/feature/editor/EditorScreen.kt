@@ -150,7 +150,7 @@ import dev.fitface.studio.core.model.WATCH_CONTAINER_BYTE_CEILING
 import dev.fitface.studio.core.model.WidgetAnimation
 import dev.fitface.studio.core.model.WidgetCategory
 import dev.fitface.studio.core.model.WidgetGuide
-import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.WidgetImageLayer
 import dev.fitface.studio.core.model.WidgetLayerComposer
 import dev.fitface.studio.core.model.WidgetPlacement
@@ -369,7 +369,7 @@ fun EditorRoute(
         onStylesDeleted = viewModel::acceptStyleDeletion,
         onResizeWidget = viewModel::resizeSelectedWidget,
         onWidgetColor = viewModel::setSelectedWidgetColor,
-        onCompositeFont = viewModel::setSelectedCompositeFont,
+        onWidgetFont = viewModel::setSelectedWidgetFont,
         onSpriteFrames = viewModel::openSelectedSpriteFrames,
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
@@ -523,7 +523,7 @@ private fun EditorScreen(
     onStylesDeleted: (EditorSnapshot) -> Unit,
     onResizeWidget: (Boolean) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
-    onCompositeFont: (CompositeFont) -> Unit,
+    onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
@@ -719,7 +719,7 @@ private fun EditorScreen(
                         onDeleteStyle = { deletingStyle = it },
                         onResizeWidget = onResizeWidget,
                         onWidgetColor = onWidgetColor,
-                        onCompositeFont = onCompositeFont,
+                        onWidgetFont = onWidgetFont,
                         onSpriteFrames = onSpriteFrames,
                         onRotateWidget = onRotateWidget,
                         onArrangeWidget = onArrangeWidget,
@@ -1277,7 +1277,7 @@ private fun EditorPageContent(
     onDeleteStyle: (String) -> Unit,
     onResizeWidget: (Boolean) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
-    onCompositeFont: (CompositeFont) -> Unit,
+    onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
@@ -1323,7 +1323,7 @@ private fun EditorPageContent(
     when (page) {
         EditorPage.Canvas -> CanvasWorkspace(
             state, snapshot, selected, onWidget, onMoveWidget, onNudgeWidget, onTransformImage,
-            onResizeWidget, onRotateWidget, onWidgetColor, onCompositeFont, onSpriteFrames, onArrangeWidget,
+            onResizeWidget, onRotateWidget, onWidgetColor, onWidgetFont, onSpriteFrames, onArrangeWidget,
             onApplyAll, onImportWidget,
             onAddPicture, onAddText, onClockFont,
             onDuplicateWidget, onRemoveWidget,
@@ -1357,7 +1357,7 @@ private fun EditorPageContent(
         EditorPage.Inspector -> InspectorWorkspace(
             state, snapshot, selected, onNudgeWidget, onPlaceWidget, selection.onBeginNudge, onApplyAll, onRemoveWidget,
             onDuplicateWidget, onResizeWidget, { onWidgetColor(it, null) }, onRotateWidget, onArrangeWidget,
-            onCompositeFont = onCompositeFont,
+            onWidgetFont = onWidgetFont,
             onSpriteFrames = onSpriteFrames,
             onDrawLabel = { pictures.onDrawLabel(); onNavigate(EditorPage.Widgets) },
             clock = ClockFontActions(
@@ -1425,7 +1425,7 @@ private fun CanvasWorkspace(
     onResizeWidget: (Boolean) -> Unit,
     onRotateWidget: (Int) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
-    onCompositeFont: (CompositeFont) -> Unit,
+    onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onApplyAll: (Boolean) -> Unit,
@@ -1469,7 +1469,7 @@ private fun CanvasWorkspace(
                         onNudgeWidget = onNudgeWidget,
                         onResize = onResizeWidget,
                         onRotate = onRotateWidget,
-                        onCompositeFont = onCompositeFont,
+                        onWidgetFont = onWidgetFont,
                         onSpriteFrames = onSpriteFrames,
                         onDuplicate = onDuplicateWidget,
                         onRemove = onRemoveWidget,
@@ -1533,7 +1533,7 @@ private fun CanvasWorkspace(
             when {
                 picks.isNotEmpty() -> setActions()
                 selected != null -> {
-                    val hasDirectEditor = selected.compositeFont != null || selected.frameCount != null
+                    val hasDirectEditor = selected.widgetFont != null || selected.frameCount != null
                     val editorKey = if (hasDirectEditor) snapshot.selectedVariant.basename to selected.globalIndex else null
                     key(editorKey) { actions(selected) }
                 }
@@ -1680,7 +1680,7 @@ internal fun editKindLabel(kind: EditKind): String = stringResource(
         EditKind.MOVING_PICTURE -> R.string.editor_edit_kind_moving_picture
         EditKind.TEXT_PICTURE -> R.string.editor_edit_kind_text_picture
         EditKind.CLOCK_FONT -> R.string.editor_edit_kind_clock_font
-        EditKind.COMPOSITE_FONT -> R.string.editor_composite_font
+        EditKind.WIDGET_FONT -> R.string.editor_widget_font
         EditKind.SPRITE_FRAME -> R.string.editor_edit_kind_sprite_frame
     },
 )
@@ -1871,7 +1871,7 @@ private fun SelectionActionBar(
     onNudgeWidget: (Int, Int, Int) -> Unit,
     onResize: (Boolean) -> Unit,
     onRotate: (Int) -> Unit,
-    onCompositeFont: (CompositeFont) -> Unit,
+    onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     onDuplicate: () -> Unit,
     onRemove: () -> Unit,
@@ -1955,10 +1955,10 @@ private fun SelectionActionBar(
             // table, because a glyph this app cannot draw is a blank button. Two that read
             // well on paper were rejected there: `❐` fell back to a plain square, losing
             // the "two sheets" that says duplicate, and `␡` came out as tiny DEL letters.
-            val font = widget.compositeFont
+            val font = widget.widgetFont
             if (font != null) {
-                CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
-                    enabled, onCompositeFont, modifier = Modifier.weight(2f), compact = true)
+                WidgetFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
+                    enabled, onWidgetFont, modifier = Modifier.weight(2f), compact = true)
             } else {
                 FitIconButton(
                     glyph = "−",
@@ -2987,7 +2987,7 @@ private fun InspectorWorkspace(
     onColor: (Int?) -> Unit,
     onRotate: (Int) -> Unit,
     onArrange: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
-    onCompositeFont: (CompositeFont) -> Unit,
+    onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     /** Draw the selected label in another font, on the Widgets page; see [EditorViewModel.startTextFromLabel]. */
     onDrawLabel: () -> Unit,
@@ -3045,9 +3045,9 @@ private fun InspectorWorkspace(
         // property worth naming. They were warning banners and a Record card; none of them is
         // a fault, and the reasons are there for whoever asks.
         WidgetFactTags(widget)
-        widget.compositeFont?.let { font ->
-            CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
-                !state.isWorking, onCompositeFont)
+        widget.widgetFont?.let { font ->
+            WidgetFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
+                !state.isWorking, onWidgetFont)
         }
         if ((widget.frameCount ?: 0) > 0) {
             FitButton(stringResource(R.string.editor_sprite_frames), onSpriteFrames,
