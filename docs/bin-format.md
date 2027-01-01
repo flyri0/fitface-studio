@@ -625,7 +625,7 @@ is a valid image-section offset. The counts are self-evidently right:
 A digit sprite is a frame table, not an atlas: each frame is a separate 50 × 90
 image record.
 
-**Edit sprite frames** shows the table in slot order and replaces the raster referenced by
+**Frames** below the canvas opens **Edit sprite frames**, which shows the table in slot order and replaces the raster referenced by
 the chosen slot in the selected variant. It keeps the reading source, count, slot mapping,
 format and geometry. Multiple slots or widgets that point at the same raster share the
 replacement. PNG, JPEG and WebP images are scaled to the original raster's dimensions.

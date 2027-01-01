@@ -247,6 +247,7 @@
     <string name="editor_composite_font">composite font</string>
     <string name="editor_edit_kind_sprite_frame">sprite frame</string>
     <string name="editor_sprite_frames">Edit sprite frames</string>
+    <string name="editor_sprite_frames_short">Frames</string>
     <string name="editor_sprite_frame">Frame %1$d</string>
     <string name="editor_sprite_frames_scope">Applies to %1$s</string>
     <string name="editor_sprite_frames_linked">Also changes frames %1$s.</string>

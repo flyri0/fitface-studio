@@ -1323,7 +1323,8 @@ private fun EditorPageContent(
     when (page) {
         EditorPage.Canvas -> CanvasWorkspace(
             state, snapshot, selected, onWidget, onMoveWidget, onNudgeWidget, onTransformImage,
-            onResizeWidget, onRotateWidget, onWidgetColor, onCompositeFont, onArrangeWidget, onApplyAll, onImportWidget,
+            onResizeWidget, onRotateWidget, onWidgetColor, onCompositeFont, onSpriteFrames, onArrangeWidget,
+            onApplyAll, onImportWidget,
             onAddPicture, onAddText, onClockFont,
             onDuplicateWidget, onRemoveWidget,
             { onNavigate(EditorPage.Widgets) }, { onNavigate(EditorPage.Inspector) },
@@ -1425,6 +1426,7 @@ private fun CanvasWorkspace(
     onRotateWidget: (Int) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
     onCompositeFont: (CompositeFont) -> Unit,
+    onSpriteFrames: () -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onApplyAll: (Boolean) -> Unit,
     onImportWidget: () -> Unit,
@@ -1468,6 +1470,7 @@ private fun CanvasWorkspace(
                         onResize = onResizeWidget,
                         onRotate = onRotateWidget,
                         onCompositeFont = onCompositeFont,
+                        onSpriteFrames = onSpriteFrames,
                         onDuplicate = onDuplicateWidget,
                         onRemove = onRemoveWidget,
                         onInspect = onInspect,
@@ -1529,8 +1532,10 @@ private fun CanvasWorkspace(
         val tray: @Composable () -> Unit = {
             when {
                 picks.isNotEmpty() -> setActions()
-                selected != null -> key(selected.compositeFont?.let { snapshot.selectedVariant.basename to selected.globalIndex }) {
-                    actions(selected)
+                selected != null -> {
+                    val hasDirectEditor = selected.compositeFont != null || selected.frameCount != null
+                    val editorKey = if (hasDirectEditor) snapshot.selectedVariant.basename to selected.globalIndex else null
+                    key(editorKey) { actions(selected) }
                 }
             }
         }
@@ -1867,6 +1872,7 @@ private fun SelectionActionBar(
     onResize: (Boolean) -> Unit,
     onRotate: (Int) -> Unit,
     onCompositeFont: (CompositeFont) -> Unit,
+    onSpriteFrames: () -> Unit,
     onDuplicate: () -> Unit,
     onRemove: () -> Unit,
     onInspect: () -> Unit,
@@ -1923,6 +1929,17 @@ private fun SelectionActionBar(
                         )
                     },
                 )
+            }
+            if (widget.frameCount != null) {
+                FitIconButton(
+                    contentDescription = stringResource(R.string.editor_sprite_frames),
+                    onClick = onSpriteFrames,
+                    modifier = Modifier.weight(1.35f),
+                    enabled = enabled,
+                ) {
+                    Text(stringResource(R.string.editor_sprite_frames_short),
+                        style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
             }
         }
         // One row, every button taking an equal share of it — the same shape as the nudge
