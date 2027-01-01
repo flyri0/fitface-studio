@@ -1010,6 +1010,10 @@ fixed point, direction and pixel gaps. Rotating around top-left displaced `00046
 hour by 8×76px and second hand by 8×120px. Use the stored `+0x24/+0x26` sweep.
 
 **Hand sweep** edits the signed start and end angles while keeping the reading and pivot.
+**Pivot** edits the two signed 16-bit coordinates at `+0x20` and `+0x22` in the selected
+variant. The editor shows the hand's unrotated image and accepts a tap or pixel
+coordinates within its bounds. Resizing scales an edited pivot with the image and
+compensates the position to keep the pivot fixed on the panel.
 The same preview geometry supplies the Canvas outline and hit area. **Edit widget** shows
 the numbered watch reading for hands, sprites, values and gauges, and the enabled source
 IDs of each Composite's dynamic fragments. The Canvas grid and alignment tools operate on
@@ -1026,7 +1030,7 @@ Removal deletes; see [Deleting widgets](#deleting-widgets). Duplication appends 
 than inserting mid-table. Unsupported operations
 include arbitrary construction, middle insertion, embedding font programs, unknown-pointer
 rewriting and universal cross-firmware conversion. Manual schema-level opportunities
-are not necessarily editor features: a hand pivot, existing glyph-group reference
+are not necessarily editor features: an existing glyph-group reference
 (valid in every locale), or declared raster pointer can be patched with schema checks,
 but their arbitrary retargeting has not been device-tested. `setting.bin +0x30`
 holds the face version; lowering it was observed to make the companion offer an update.

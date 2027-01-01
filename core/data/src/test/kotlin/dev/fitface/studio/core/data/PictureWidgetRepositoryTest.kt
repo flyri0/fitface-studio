@@ -16,6 +16,7 @@ import dev.fitface.studio.core.model.EditKind
 import dev.fitface.studio.core.model.EditorSnapshot
 import dev.fitface.studio.core.model.FacePackage
 import dev.fitface.studio.core.model.HandSweep
+import dev.fitface.studio.core.model.HandPivot
 import dev.fitface.studio.core.model.PictureSizePreset
 import dev.fitface.studio.core.model.PreviewMetric
 import dev.fitface.studio.core.model.PreviewSamples
@@ -191,6 +192,40 @@ class PictureWidgetRepositoryTest {
         assertTrue(repository.spriteFrames(target).single().edited)
         repository.setSpriteFrame(target, 0, null)
         assertArrayEquals(originalBytes, bytes())
+    }
+
+    @Test fun editingHandPivotMovesTheRotationPointAndSurvivesUndoReopenAndResize() = runBlocking {
+        val original = repository.openPackage(face("00046"))
+        val variant = original.selectedVariant.basename
+        val hand = original.canvasWidgets.single { it.category == WidgetCategory.HAND && it.readingSources == listOf(9) }
+        val target = SpriteFrameTarget(original.projectId, variant, hand.globalIndex,
+            hand.sequenceId, hand.x, hand.y, isHand = true)
+        val image = repository.handImage(target)
+        val originalBytes = bytes()
+        val pivot = HandPivot(12, 108)
+        val changed = repository.setHandPivot(target, pivot)
+        fun handIn(snapshot: EditorSnapshot) = snapshot.widgets.single { it.globalIndex == hand.globalIndex }
+        assertEquals(HandPivot(8, 116), hand.handPivot)
+        assertEquals(EditKind.HAND_PIVOT, changed.undoKind)
+        assertEquals(pivot, handIn(changed).handPivot)
+        assertEquals(hand.x to hand.y, handIn(changed).let { it.x to it.y })
+        assertEquals(hand.handSweep, handIn(changed).handSweep)
+        assertTrue(hand.sampledBounds != handIn(changed).sampledBounds)
+        assertArrayEquals(image.argb, repository.handImage(target).argb)
+        val invalid = runCatching { repository.setHandPivot(target, HandPivot(image.width + 1, 0)) }
+        assertTrue(invalid.exceptionOrNull() is dev.fitface.studio.core.format.Fit3FormatException)
+        assertEquals(hand.handPivot, handIn(repository.undo()).handPivot)
+        assertArrayEquals(originalBytes, bytes())
+        assertEquals(pivot, handIn(repository.redo()).handPivot)
+        repository = repository()
+        val reopened = repository.openProject(original.projectId)
+        assertEquals(pivot, handIn(reopened).handPivot)
+        val resized = repository.resizeWidget(variant, hand.globalIndex, hand.type, hand.sequenceId,
+            hand.x, hand.y, image.width / 2, image.height / 2, false)
+        val smaller = handIn(resized)
+        assertEquals(HandPivot(6, 54), smaller.handPivot)
+        assertEquals(hand.drawLeft + pivot.x, smaller.drawLeft + requireNotNull(smaller.handPivot).x)
+        assertEquals(hand.drawTop + pivot.y, smaller.drawTop + requireNotNull(smaller.handPivot).y)
     }
 
     @Test fun previewClockTicksBothClocksAndLeavesTheSampleAndPackageAtRest() = runBlocking {

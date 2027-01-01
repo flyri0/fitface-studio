@@ -1,0 +1,10 @@
+<resources>
+    <string name="editor_hand_pivot">Edit hand pivot</string>
+    <string name="editor_hand_pivot_short">Pivot</string>
+    <string name="editor_hand_pivot_help">Tap the image or enter the pivot in pixels from its top-left corner.</string>
+    <string name="editor_hand_pivot_x">X (px)</string>
+    <string name="editor_hand_pivot_y">Y (px)</string>
+    <string name="editor_hand_pivot_range">0 to %1$d</string>
+    <string name="editor_hand_pivot_apply">Apply</string>
+    <string name="editor_edit_kind_hand_pivot">hand pivot</string>
+</resources>

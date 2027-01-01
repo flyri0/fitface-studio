@@ -1,8 +1,9 @@
 package dev.fitface.studio.core.format
 
 import dev.fitface.studio.core.model.HandSweep
+import dev.fitface.studio.core.model.HandPivot
 
-/** Changes the native reading range's endpoint angles while keeping its pivot and source. */
+/** Edits the native Hand fields in place. */
 object WidgetHandEditor {
     fun setSweep(
         source: Fit3Container,
@@ -25,5 +26,24 @@ object WidgetHandEditor {
             }
         }
         return StructuralEditor.rebuild(source, changes)
+    }
+
+    fun setPivot(source: Fit3Container, style: String, index: Int, sequenceId: Int,
+        x: Int, y: Int, pivot: HandPivot,
+    ): StructuralEdit {
+        StructuralEditor.requireValidAndTight(source)
+        val (entry, hand) = StyleWidgetMatch.resolve(source, listOf(style)) { _, records ->
+            records.singleOrNull { it.globalIndex == index && it.widgetType == WIDGET_HAND &&
+                it.sequenceId == sequenceId && it.x == x && it.y == y }
+        }.single()
+        val image = FaceRecordParser.resourceImages(entry, hand).single()
+        if (!pivot.fits(image.width, image.height)) {
+            throw Fit3FormatException("The pivot must be within the hand image.")
+        }
+        val data = entry.data.copyOf().apply {
+            putU16(hand.fieldOffset(0x20), pivot.x)
+            putU16(hand.fieldOffset(0x22), pivot.y)
+        }
+        return StructuralEditor.rebuild(source, mapOf(entry.index to data))
     }
 }

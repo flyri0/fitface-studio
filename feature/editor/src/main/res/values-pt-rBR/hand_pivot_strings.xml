@@ -1,0 +1,10 @@
+<resources>
+    <string name="editor_hand_pivot">Editar pivô do ponteiro</string>
+    <string name="editor_hand_pivot_short">Pivô</string>
+    <string name="editor_hand_pivot_help">Toque na imagem ou informe o pivô em pixels a partir do canto superior esquerdo.</string>
+    <string name="editor_hand_pivot_x">X (px)</string>
+    <string name="editor_hand_pivot_y">Y (px)</string>
+    <string name="editor_hand_pivot_range">0 a %1$d</string>
+    <string name="editor_hand_pivot_apply">Aplicar</string>
+    <string name="editor_edit_kind_hand_pivot">pivô do ponteiro</string>
+</resources>

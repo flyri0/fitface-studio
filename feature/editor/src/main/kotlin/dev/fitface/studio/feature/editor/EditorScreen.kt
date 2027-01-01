@@ -219,6 +219,10 @@ fun EditorRoute(
         SpriteFramesDialog(editor, state.snapshot?.selectedVariantLabel(), state.isWorking,
             viewModel::closeSpriteFrames, viewModel::setSpriteFrame)
     }
+    state.handPivotEditor?.let { editor ->
+        HandPivotDialog(editor, state.snapshot?.selectedVariantLabel(), state.isWorking,
+            viewModel::closeHandPivot, viewModel::setSelectedHandPivot)
+    }
     val context = LocalContext.current
     // A multi-megabyte transfer outlasts a short screen timeout, and nobody has shown one
     // survives the phone locking part-way. Holding the screen on while the watch is
@@ -378,7 +382,8 @@ fun EditorRoute(
         onSpriteFrames = viewModel::openSelectedSpriteFrames,
         onPreviewSamples = viewModel::setPreviewSamples,
         renderPreviewClock = viewModel::renderPreviewClock,
-        motion = WidgetMotionActions(viewModel::setSelectedHandSweep, viewModel::blinkSelectedImage),
+        motion = WidgetMotionActions(viewModel::setSelectedHandSweep, viewModel::blinkSelectedImage,
+            viewModel::openSelectedHandPivot),
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
         onSyncThumbnail = viewModel::refreshThumbnail,
@@ -1351,6 +1356,7 @@ private fun EditorPageContent(
             selection, onUndo, onRedo, modifier,
             onPlaceWidget = onPlaceWidget,
             alignment = CanvasAlignment(canvasGrid, canvasSnap, canvasGuides),
+            onOpenPivot = motion.onOpenPivot,
             onAlignment = { canvasGrid = it.grid; canvasSnap = it.snap; canvasGuides = it.guides },
             onPreviewSamples = onPreviewSamples,
             renderPreviewClock = renderPreviewClock,
@@ -1469,6 +1475,7 @@ private fun CanvasWorkspace(
     modifier: Modifier = Modifier,
     onPlaceWidget: (Int, Int, Int) -> Unit,
     alignment: CanvasAlignment,
+    onOpenPivot: () -> Unit,
     onAlignment: (CanvasAlignment) -> Unit,
     onPreviewSamples: (PreviewSamples) -> Unit,
     renderPreviewClock: suspend (EditorSnapshot, Long) -> EditorSnapshot?,
@@ -1481,7 +1488,8 @@ private fun CanvasWorkspace(
     var elapsedSeconds by rememberSaveable(snapshot.projectId, snapshot.previewSamples) { mutableLongStateOf(0L) }
     var livePreview by remember(snapshot) { mutableStateOf<EditorSnapshot?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val canPlayPreview = hasClock && canSetSamples && !showSamples && !showAlignment && state.spriteFrames == null
+    val canPlayPreview = hasClock && canSetSamples && !showSamples && !showAlignment &&
+        state.spriteFrames == null && state.handPivotEditor == null
     val renderClock by rememberUpdatedState(renderPreviewClock)
     LaunchedEffect(snapshot, previewPlaying, canPlayPreview, lifecycle) {
         if (!canPlayPreview) return@LaunchedEffect
@@ -1555,6 +1563,7 @@ private fun CanvasWorkspace(
                         onRotate = onRotateWidget,
                         onWidgetFont = onWidgetFont,
                         onSpriteFrames = onSpriteFrames,
+                        onOpenPivot = onOpenPivot,
                         onDuplicate = onDuplicateWidget,
                         onRemove = onRemoveWidget,
                         onInspect = onInspect,
@@ -1793,6 +1802,7 @@ internal fun editKindLabel(kind: EditKind): String = stringResource(
         EditKind.WIDGET_FONT -> R.string.editor_widget_font
         EditKind.SPRITE_FRAME -> R.string.editor_edit_kind_sprite_frame
         EditKind.HAND_SWEEP -> R.string.editor_edit_kind_hand_sweep
+        EditKind.HAND_PIVOT -> R.string.editor_edit_kind_hand_pivot
         EditKind.IMAGE_BLINK -> R.string.editor_edit_kind_image_blink
     },
 )
@@ -1985,6 +1995,7 @@ private fun SelectionActionBar(
     onRotate: (Int) -> Unit,
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
+    onOpenPivot: () -> Unit,
     onDuplicate: () -> Unit,
     onRemove: () -> Unit,
     onInspect: () -> Unit,
@@ -2092,8 +2103,17 @@ private fun SelectionActionBar(
             }
             // Disabled rather than hidden on a widget with no angle, like resize: Edit
             // widget says why, and a button that vanishes leaves the reader guessing.
-            RotationStepButton(widget, clockwise = false, enabled, onRotate, Modifier.weight(1f))
-            RotationStepButton(widget, clockwise = true, enabled, onRotate, Modifier.weight(1f))
+            if (widget.handPivot != null) {
+                FitIconButton(
+                    contentDescription = stringResource(R.string.editor_hand_pivot),
+                    onClick = onOpenPivot,
+                    modifier = Modifier.weight(2f),
+                    enabled = enabled,
+                ) { Text(stringResource(R.string.editor_hand_pivot_short), style = MaterialTheme.typography.labelMedium) }
+            } else {
+                RotationStepButton(widget, clockwise = false, enabled, onRotate, Modifier.weight(1f))
+                RotationStepButton(widget, clockwise = true, enabled, onRotate, Modifier.weight(1f))
+            }
             FitIconButton(
                 glyph = "⧉",
                 contentDescription = stringResource(R.string.editor_duplicate),
@@ -3170,6 +3190,10 @@ private fun InspectorWorkspace(
             else -> stringResource(R.string.editor_source_no_reading)
         })
         widget.handSweep?.let { HandSweepControl(widget.globalIndex, it, !state.isWorking, motion.onSweep) }
+        if (widget.handPivot != null) {
+            FitButton(stringResource(R.string.editor_hand_pivot), motion.onOpenPivot, Modifier.fillMaxWidth(),
+                !state.isWorking, style = FitButtonStyle.Secondary)
+        }
         if (widget.category == WidgetCategory.IMAGE && widget.placement == WidgetPlacement.CANVAS && !snapshot.isAodSelected) {
             ImageBlinkControl(widget.globalIndex, !state.isWorking, motion.onBlink)
         }

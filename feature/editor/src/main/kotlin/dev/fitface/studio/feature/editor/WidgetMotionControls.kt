@@ -21,7 +21,11 @@ import dev.fitface.studio.core.model.HandSweep
 import dev.fitface.studio.core.ui.FitButton
 import dev.fitface.studio.core.ui.FitButtonStyle
 
-internal data class WidgetMotionActions(val onSweep: (HandSweep) -> Unit, val onBlink: (Int) -> Unit)
+internal data class WidgetMotionActions(
+    val onSweep: (HandSweep) -> Unit,
+    val onBlink: (Int) -> Unit,
+    val onOpenPivot: () -> Unit,
+)
 
 @Composable
 internal fun HandSweepControl(key: Int, current: HandSweep, enabled: Boolean, onSweep: (HandSweep) -> Unit) {

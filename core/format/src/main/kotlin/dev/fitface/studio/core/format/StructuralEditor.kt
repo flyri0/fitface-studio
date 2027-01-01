@@ -2034,8 +2034,13 @@ object StructuralEditor {
                     .toShort().toInt()
                 val currentPivotX = entry.data.u16(base + pivot).toShort().toInt()
                 val currentPivotY = entry.data.u16(base + pivot + 2).toShort().toInt()
-                val pivotX = scaledSpan(referencePivotX, rasterWidth, referenceWidth)
-                val pivotY = scaledSpan(referencePivotY, rasterHeight, referenceHeight)
+                // Custom pivots scale from their current image. For a stock pivot,
+                // keep measuring from the original to avoid rounding drift.
+                fun resizePivot(current: Int, reference: Int, oldSize: Int, originalSize: Int, newSize: Int): Int =
+                    if (current == scaledSpan(reference, oldSize, originalSize)) scaledSpan(reference, newSize, originalSize)
+                    else scaledSpan(current, newSize, oldSize)
+                val pivotX = resizePivot(currentPivotX, referencePivotX, currentRasterWidth, referenceWidth, rasterWidth)
+                val pivotY = resizePivot(currentPivotY, referencePivotY, currentRasterHeight, referenceHeight, rasterHeight)
                 val x = record.x + (currentPivotX - pivotX)
                 val y = record.y + (currentPivotY - pivotY)
                 if (listOf(pivotX, pivotY, x, y).any { it !in Short.MIN_VALUE..Short.MAX_VALUE }) {

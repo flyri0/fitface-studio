@@ -1111,6 +1111,11 @@ object FaceRecordParser {
                         entry.data.i16(it.recordOffset + 0x24), entry.data.i16(it.recordOffset + 0x26),
                     )
                 } else null,
+                handPivot = if (it.widgetType == WIDGET_HAND && referencedImages.isNotEmpty()) {
+                    dev.fitface.studio.core.model.HandPivot(
+                        entry.data.i16(it.fieldOffset(0x20)), entry.data.i16(it.fieldOffset(0x22)),
+                    )
+                } else null,
                 frameCount = spriteFrameCount(it).takeIf { count ->
                     it.widgetType == WIDGET_SPRITE && count > 0
                 },

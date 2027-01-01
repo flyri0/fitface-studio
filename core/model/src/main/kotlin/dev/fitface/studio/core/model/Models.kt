@@ -738,6 +738,12 @@ data class HandSweep(val start: Int, val end: Int) {
         end in Short.MIN_VALUE..Short.MAX_VALUE && end - start in -360..360
 }
 
+/** Rotation point in pixels from the top-left of the hand's unrotated image. */
+data class HandPivot(val x: Int, val y: Int) {
+    fun fits(width: Int, height: Int): Boolean =
+        x in 0..minOf(width, Short.MAX_VALUE.toInt()) && y in 0..minOf(height, Short.MAX_VALUE.toInt())
+}
+
 data class WidgetGuide(
     val ordinal: Int,
     val globalIndex: Int,
@@ -861,6 +867,7 @@ data class WidgetGuide(
     val handSweep: HandSweep? = null,
     /** Relative to the origin of the hand's unrotated artwork. */
     val sampledBounds: RotationBounds? = null,
+    val handPivot: HandPivot? = null,
 ) {
     /** Whether the editor may offer to resize this widget at all. */
     val canResize: Boolean get() = resizeKind != WidgetResizeKind.NONE
@@ -970,6 +977,7 @@ enum class EditKind {
     SPRITE_FRAME,
     HAND_SWEEP,
     IMAGE_BLINK,
+    HAND_PIVOT,
 }
 
 data class EditorSnapshot(
@@ -1653,6 +1661,12 @@ interface WatchFaceRepository {
     suspend fun setHandSweep(styleName: String, globalIndex: Int, sequenceId: Int,
         x: Int, y: Int, sweep: HandSweep, applyToAllStyles: Boolean): EditorSnapshot =
         throw UnsupportedOperationException("Hand sweep editing is unavailable")
+
+    suspend fun handImage(target: SpriteFrameTarget): PreviewFrame =
+        throw UnsupportedOperationException("Hand pivot editing is unavailable")
+
+    suspend fun setHandPivot(target: SpriteFrameTarget, pivot: HandPivot): EditorSnapshot =
+        throw UnsupportedOperationException("Hand pivot editing is unavailable")
 
     suspend fun blinkImage(styleName: String, globalIndex: Int, sequenceId: Int,
         x: Int, y: Int, periodMs: Int): EditorSnapshot =

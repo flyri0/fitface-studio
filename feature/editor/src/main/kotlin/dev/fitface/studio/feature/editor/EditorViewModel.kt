@@ -49,6 +49,7 @@ import dev.fitface.studio.core.model.VariantKind
 import dev.fitface.studio.core.model.WatchFaceException
 import dev.fitface.studio.core.model.WidgetGuide
 import dev.fitface.studio.core.model.HandSweep
+import dev.fitface.studio.core.model.HandPivot
 import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.SpriteFrame
 import dev.fitface.studio.core.model.SpriteFrameTarget
@@ -317,6 +318,13 @@ data class SpriteFramesState(
     val error: String? = null,
 )
 
+data class HandPivotState(
+    val target: SpriteFrameTarget,
+    val pivot: HandPivot,
+    val image: PreviewFrame? = null,
+    val error: String? = null,
+)
+
 data class EditorUiState(
     val snapshot: EditorSnapshot? = null,
     val isWorking: Boolean = true,
@@ -413,6 +421,7 @@ data class EditorUiState(
     val directInstall: DirectInstallState = DirectInstallState(),
     val error: UserMessage? = null,
     val spriteFrames: SpriteFramesState? = null,
+    val handPivotEditor: HandPivotState? = null,
     val capacity: dev.fitface.studio.core.model.ContainerCapacity? = null,
     /** The pasteable report, non-null while the dialog is open. */
     val diagnosticsReport: String? = null,
@@ -2273,6 +2282,47 @@ class EditorViewModel @Inject constructor(
             repository.setHandSweep(snapshot.selectedVariant.basename, widget.globalIndex, widget.sequenceId,
                 widget.x, widget.y, sweep, current.applyWidgetEditsToAllStyles)
         }
+    }
+
+    fun openSelectedHandPivot() {
+        val current = mutableState.value
+        if (current.isWorking || current.directInstall.isActive || current.multiSelection.isNotEmpty()) return
+        val snapshot = current.snapshot ?: return
+        val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
+        val pivot = widget.handPivot ?: return
+        val target = SpriteFrameTarget(snapshot.projectId, snapshot.selectedVariant.basename, widget.globalIndex,
+            widget.sequenceId, widget.x, widget.y, isHand = true)
+        val editor = HandPivotState(target, pivot)
+        mutableState.value = current.copy(handPivotEditor = editor)
+        viewModelScope.launch {
+            val result = runCatching { repository.handImage(target) }
+            val failure = result.exceptionOrNull()
+            if (failure is CancellationException) throw failure
+            val now = mutableState.value
+            if (now.handPivotEditor === editor) {
+                mutableState.value = now.copy(handPivotEditor = editor.copy(
+                    image = result.getOrNull(), error = failure?.let(::operationMessage),
+                ))
+            }
+        }
+    }
+
+    fun closeHandPivot() {
+        if (!mutableState.value.isWorking) mutableState.value = mutableState.value.copy(handPivotEditor = null)
+    }
+
+    fun setSelectedHandPivot(pivot: HandPivot) {
+        val current = mutableState.value
+        val editor = current.handPivotEditor ?: return
+        val image = editor.image ?: return
+        if (current.isWorking || current.directInstall.isActive || !pivot.fits(image.width, image.height)) return
+        operate(
+            onSuccess = { it.copy(handPivotEditor = null) },
+            onFailure = { failure ->
+                showFailure(failure)
+                mutableState.value = mutableState.value.copy(handPivotEditor = editor.copy(error = operationMessage(failure)))
+            },
+        ) { repository.setHandPivot(editor.target, pivot) }
     }
 
     fun blinkSelectedImage(periodMs: Int) {

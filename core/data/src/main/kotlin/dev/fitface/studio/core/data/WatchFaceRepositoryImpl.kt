@@ -73,6 +73,7 @@ import dev.fitface.studio.core.format.WidgetTextResources
 import dev.fitface.studio.core.format.PanelSize
 import dev.fitface.studio.core.format.WidgetPristine
 import dev.fitface.studio.core.format.WidgetRecord
+import dev.fitface.studio.core.format.WidgetFields
 import dev.fitface.studio.core.format.pack
 import dev.fitface.studio.core.model.AOD_ENTRY_NAME
 import dev.fitface.studio.core.model.AddedWidgetKind
@@ -134,6 +135,7 @@ import dev.fitface.studio.core.model.artworkBounds
 import dev.fitface.studio.core.model.WidgetDonorVariant
 import dev.fitface.studio.core.model.WidgetGuide
 import dev.fitface.studio.core.model.HandSweep
+import dev.fitface.studio.core.model.HandPivot
 import dev.fitface.studio.core.model.WidgetImportPreview
 import dev.fitface.studio.core.model.mebibytes
 import java.io.ByteArrayOutputStream
@@ -2246,7 +2248,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
         val origins: Map<Int, ImageRecord>,
     )
 
-    private fun spriteArtwork(current: Session, target: SpriteFrameTarget): SpriteArtwork {
+    private fun artworkWidget(current: Session, target: SpriteFrameTarget): Pair<ContainerEntry, WidgetRecord> {
         if (current.projectId != target.projectId || current.selectedVariantName != target.variant) {
             throw WatchFaceException("The project or style changed. Select the artwork again.")
         }
@@ -2256,6 +2258,37 @@ class WatchFaceRepositoryImpl @Inject constructor(
             it.globalIndex == target.index && it.widgetType == type &&
                 it.sequenceId == target.sequenceId && it.x == target.x && it.y == target.y
         } ?: throw WatchFaceException("This widget changed. Select it again.")
+        return entry to record
+    }
+
+    override suspend fun handImage(target: SpriteFrameTarget): PreviewFrame = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            require(target.isHand)
+            val (entry, hand) = artworkWidget(requireSession(), target)
+            val image = FaceRecordParser.resourceImages(entry, hand).single()
+            FaceRecordParser.decodeImage(entry, image)
+        }
+    }
+
+    override suspend fun setHandPivot(target: SpriteFrameTarget, pivot: HandPivot): EditorSnapshot =
+        withContext(Dispatchers.Default) {
+            mutex.withLock {
+                require(target.isHand)
+                val current = requireSession()
+                val (entry, hand) = artworkWidget(current, target)
+                val fields = WidgetFields(entry, hand)
+                if (pivot == HandPivot(fields.signed(0x20), fields.signed(0x22))) {
+                    return@withLock current.labelled(current.snapshot(target.variant))
+                }
+                val edit = WidgetHandEditor.setPivot(current.currentContainer, target.variant, target.index,
+                    target.sequenceId, target.x, target.y, pivot)
+                commit(current, edit.container, edit.audit("Hand pivot changed " + editScope(target.variant, false)),
+                    target.variant, kind = EditKind.HAND_PIVOT)
+            }
+        }
+
+    private fun spriteArtwork(current: Session, target: SpriteFrameTarget): SpriteArtwork {
+        val (entry, record) = artworkWidget(current, target)
         val key = current.artworkKey(target.variant, target.index)
             ?: throw WatchFaceException("This widget's original artwork is missing.")
         val pristine = current.pristineWidgets(listOf(target.variant), target.variant, target.index).getValue(target.variant)
