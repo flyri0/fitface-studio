@@ -73,6 +73,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -1314,7 +1315,7 @@ private fun EditorPageContent(
     when (page) {
         EditorPage.Canvas -> CanvasWorkspace(
             state, snapshot, selected, onWidget, onMoveWidget, onNudgeWidget, onTransformImage,
-            onResizeWidget, onRotateWidget, onWidgetColor, onArrangeWidget, onApplyAll, onImportWidget,
+            onResizeWidget, onRotateWidget, onWidgetColor, onCompositeFont, onArrangeWidget, onApplyAll, onImportWidget,
             onAddPicture, onAddText, onClockFont,
             onDuplicateWidget, onRemoveWidget,
             { onNavigate(EditorPage.Widgets) }, { onNavigate(EditorPage.Inspector) },
@@ -1414,6 +1415,7 @@ private fun CanvasWorkspace(
     onResizeWidget: (Boolean) -> Unit,
     onRotateWidget: (Int) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
+    onCompositeFont: (CompositeFont) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onApplyAll: (Boolean) -> Unit,
     onImportWidget: () -> Unit,
@@ -1456,6 +1458,7 @@ private fun CanvasWorkspace(
                         onNudgeWidget = onNudgeWidget,
                         onResize = onResizeWidget,
                         onRotate = onRotateWidget,
+                        onCompositeFont = onCompositeFont,
                         onDuplicate = onDuplicateWidget,
                         onRemove = onRemoveWidget,
                         onInspect = onInspect,
@@ -1517,7 +1520,9 @@ private fun CanvasWorkspace(
         val tray: @Composable () -> Unit = {
             when {
                 picks.isNotEmpty() -> setActions()
-                selected != null -> actions(selected)
+                selected != null -> key(selected.compositeFont?.let { snapshot.selectedVariant.basename to selected.globalIndex }) {
+                    actions(selected)
+                }
             }
         }
         if (canvasPageSplits(maxWidth, maxHeight)) {
@@ -1851,6 +1856,7 @@ private fun SelectionActionBar(
     onNudgeWidget: (Int, Int, Int) -> Unit,
     onResize: (Boolean) -> Unit,
     onRotate: (Int) -> Unit,
+    onCompositeFont: (CompositeFont) -> Unit,
     onDuplicate: () -> Unit,
     onRemove: () -> Unit,
     onInspect: () -> Unit,
@@ -1922,22 +1928,28 @@ private fun SelectionActionBar(
             // table, because a glyph this app cannot draw is a blank button. Two that read
             // well on paper were rejected there: `❐` fell back to a plain square, losing
             // the "two sheets" that says duplicate, and `␡` came out as tiny DEL letters.
-            FitIconButton(
-                glyph = "−",
-                contentDescription = stringResource(R.string.editor_action_smaller_a11y),
-                onClick = { onResize(false) },
-                modifier = Modifier.weight(1f),
-                enabled = enabled && widget.canResize &&
-                    nextWidgetSize(widget, grow = false) != null,
-            )
-            FitIconButton(
-                glyph = "+",
-                contentDescription = stringResource(R.string.editor_action_larger_a11y),
-                onClick = { onResize(true) },
-                modifier = Modifier.weight(1f),
-                enabled = enabled && widget.canResize &&
-                    nextWidgetSize(widget, grow = true) != null,
-            )
+            val font = widget.compositeFont
+            if (font != null) {
+                CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
+                    enabled, onCompositeFont, modifier = Modifier.weight(2f), compact = true)
+            } else {
+                FitIconButton(
+                    glyph = "−",
+                    contentDescription = stringResource(R.string.editor_action_smaller_a11y),
+                    onClick = { onResize(false) },
+                    modifier = Modifier.weight(1f),
+                    enabled = enabled && widget.canResize &&
+                        nextWidgetSize(widget, grow = false) != null,
+                )
+                FitIconButton(
+                    glyph = "+",
+                    contentDescription = stringResource(R.string.editor_action_larger_a11y),
+                    onClick = { onResize(true) },
+                    modifier = Modifier.weight(1f),
+                    enabled = enabled && widget.canResize &&
+                        nextWidgetSize(widget, grow = true) != null,
+                )
+            }
             // Disabled rather than hidden on a widget with no angle, like resize: Edit
             // widget says why, and a button that vanishes leaves the reader guessing.
             RotationStepButton(widget, clockwise = false, enabled, onRotate, Modifier.weight(1f))
@@ -3005,6 +3017,10 @@ private fun InspectorWorkspace(
         // property worth naming. They were warning banners and a Record card; none of them is
         // a fault, and the reasons are there for whoever asks.
         WidgetFactTags(widget)
+        widget.compositeFont?.let { font ->
+            CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
+                !state.isWorking, onCompositeFont)
+        }
         // Edits first, in the order they are reached for: this page is where a widget is
         // edited, not only where it is described.
         val partlyOff = isPartlyOffFace(widget, snapshot.preview.width, snapshot.preview.height)
@@ -3050,10 +3066,6 @@ private fun InspectorWorkspace(
         WidgetSizeControls(widget, enabled = true, onResize)
         RotationControls(widget, !state.isWorking, onRotate)
         ColorControls(widget, !state.isWorking, onColor)
-        widget.compositeFont?.let { font ->
-            CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
-                !state.isWorking, onCompositeFont)
-        }
         widget.label?.let { label -> LabelFontControls(label, !state.isWorking && state.pendingPicture == null, onDrawLabel) }
         widget.clockPart?.let { part ->
             ClockFontInspectorControls(part, widget.clockFont,

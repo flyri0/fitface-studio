@@ -247,6 +247,7 @@
     <string name="editor_composite_font">composite font</string>
     <string name="editor_composite_font_heading">Firmware font</string>
     <string name="editor_composite_font_change">Change firmware font</string>
+    <string name="editor_composite_font_short">Font</string>
     <string name="editor_composite_font_info">Composite widgets draw live readings with the fonts built into the watch. The phone uses approximate glyphs.</string>
     <string name="editor_composite_font_coverage">Some sizes draw only digits. Missing characters can appear as boxes on the watch.</string>
     <string name="editor_composite_font_current">%1$s · %2$d px</string>

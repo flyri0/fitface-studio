@@ -1184,7 +1184,8 @@ AOD. The widget resize controls change the size of supported artwork and geometr
 
 ### Changing a Composite's firmware font
 
-**Edit widget** offers the families and dedicated sizes in [Font bindings](#font-bindings--92-bytes).
+The canvas **Font** button and **Edit widget** offer the families and dedicated sizes in
+[Font bindings](#font-bindings--92-bytes).
 `CompositeFontEditor` reuses an equivalent binding, overwrites a free appended binding, or
 appends one and synchronizes every variant's binding count. It writes the selected Composite's
 `+0x5E` reference and leaves its layout, colour, dictionary references and data sources intact.

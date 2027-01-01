@@ -31,7 +31,7 @@ How to write this changelog
 
 Added:
 
-- Choose a built-in watch font and size for a Composite widget in **Edit widget**, including LED Digital with a segmented preview.
+- Select a Composite widget and tap **Font** on the canvas to choose a built-in watch font and size, including LED Digital with a segmented preview.
 - Change the colour of saved pictures and clock sprites from **Colour**, and restore their original colours.
 
 ## 0.3.2 (code `32`) — 2026-12-04

@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +31,7 @@ import dev.fitface.studio.core.model.FirmwareFont
 import dev.fitface.studio.core.ui.FitButton
 import dev.fitface.studio.core.ui.FitButtonStyle
 import dev.fitface.studio.core.ui.FitHeading
+import dev.fitface.studio.core.ui.FitIconButton
 import dev.fitface.studio.core.ui.InfoText
 
 @Composable
@@ -39,15 +41,23 @@ internal fun CompositeFontControls(
     font: CompositeFont,
     enabled: Boolean,
     onFont: (CompositeFont) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     var open by rememberSaveable(variant, widgetIndex) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FitHeading(stringResource(R.string.editor_composite_font_heading)) {
-            InfoText(stringResource(R.string.editor_composite_font_info))
+    if (compact) {
+        FitIconButton(stringResource(R.string.editor_composite_font_change), { open = true }, modifier, enabled) {
+            Text(stringResource(R.string.editor_composite_font_short), style = MaterialTheme.typography.labelMedium)
         }
-        Text(stringResource(R.string.editor_composite_font_current, firmwareFontName(font.selector), font.pixelSize))
-        FitButton(stringResource(R.string.editor_composite_font_change), { open = true },
-            Modifier.fillMaxWidth(), enabled, style = FitButtonStyle.Secondary)
+    } else {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FitHeading(stringResource(R.string.editor_composite_font_heading)) {
+                InfoText(stringResource(R.string.editor_composite_font_info))
+            }
+            Text(stringResource(R.string.editor_composite_font_current, firmwareFontName(font.selector), font.pixelSize))
+            FitButton(stringResource(R.string.editor_composite_font_change), { open = true },
+                Modifier.fillMaxWidth(), enabled, style = FitButtonStyle.Secondary)
+        }
     }
     if (open && enabled) {
         CompositeFontDialog(font, onDismiss = { open = false }) {
