@@ -1108,6 +1108,7 @@ data class EditorSnapshot(
      * at its first frame.
      */
     val widgetAnimations: List<WidgetAnimation> = emptyList(),
+    val previewSamples: PreviewSamples = PreviewSamples.DEFAULT,
     /** Size of the container as it stands, measured against the watch's ceiling. */
     val containerBytes: Int = 0,
     val imageCount: Int,
@@ -1711,6 +1712,10 @@ interface WatchFaceRepository {
 
     /** Re-renders the face-picker thumbnail for the selected style. */
     suspend fun refreshThumbnail(): EditorSnapshot
+
+    /** Updates the in-memory readings for the open project. */
+    suspend fun setPreviewSamples(projectId: Long, samples: PreviewSamples): EditorSnapshot =
+        throw UnsupportedOperationException("This repository does not support sample readings.")
 
     suspend fun resetEdits(): EditorSnapshot
 

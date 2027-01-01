@@ -20,6 +20,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -138,6 +139,7 @@ import dev.fitface.studio.core.model.AddedWidgetKind
 import dev.fitface.studio.core.model.EditAuditSummary
 import dev.fitface.studio.core.model.EditKind
 import dev.fitface.studio.core.model.EditorSnapshot
+import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.TextPicture
 import dev.fitface.studio.core.model.EditorVariant
 import dev.fitface.studio.core.model.ImageFit
@@ -371,6 +373,7 @@ fun EditorRoute(
         onWidgetColor = viewModel::setSelectedWidgetColor,
         onWidgetFont = viewModel::setSelectedWidgetFont,
         onSpriteFrames = viewModel::openSelectedSpriteFrames,
+        onPreviewSamples = viewModel::setPreviewSamples,
         motion = WidgetMotionActions(viewModel::setSelectedHandSweep, viewModel::blinkSelectedImage),
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
@@ -526,6 +529,7 @@ private fun EditorScreen(
     onWidgetColor: (Int?, Long?) -> Unit,
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
+    onPreviewSamples: (PreviewSamples) -> Unit,
     motion: WidgetMotionActions,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
@@ -723,6 +727,7 @@ private fun EditorScreen(
                         onWidgetColor = onWidgetColor,
                         onWidgetFont = onWidgetFont,
                         onSpriteFrames = onSpriteFrames,
+                        onPreviewSamples = onPreviewSamples,
                         motion = motion,
                         onRotateWidget = onRotateWidget,
                         onArrangeWidget = onArrangeWidget,
@@ -1282,6 +1287,7 @@ private fun EditorPageContent(
     onWidgetColor: (Int?, Long?) -> Unit,
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
+    onPreviewSamples: (PreviewSamples) -> Unit,
     motion: WidgetMotionActions,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
@@ -1339,6 +1345,7 @@ private fun EditorPageContent(
             onPlaceWidget = onPlaceWidget,
             alignment = CanvasAlignment(canvasGrid, canvasSnap, canvasGuides),
             onAlignment = { canvasGrid = it.grid; canvasSnap = it.snap; canvasGuides = it.guides },
+            onPreviewSamples = onPreviewSamples,
         )
         EditorPage.Widgets -> WidgetsWorkspace(
             snapshot = snapshot,
@@ -1455,8 +1462,22 @@ private fun CanvasWorkspace(
     onPlaceWidget: (Int, Int, Int) -> Unit,
     alignment: CanvasAlignment,
     onAlignment: (CanvasAlignment) -> Unit,
+    onPreviewSamples: (PreviewSamples) -> Unit,
 ) {
     var showAlignment by rememberSaveable { mutableStateOf(false) }
+    var showSamples by rememberSaveable { mutableStateOf(false) }
+    val canSetSamples = !state.isWorking && !state.directInstall.isActive
+    if (showSamples) {
+        PreviewSamplesDialog(
+            snapshot = snapshot,
+            enabled = canSetSamples,
+            onApply = { samples ->
+                showSamples = false
+                onPreviewSamples(samples)
+            },
+            onDismiss = { showSamples = false },
+        )
+    }
     if (showAlignment) {
         CanvasAlignmentDialog(alignment, onAlignment, AlignmentBox(0, 0, snapshot.preview.width, snapshot.preview.height),
             selected, snapshot.canvasWidgets, onPlaceWidget, { showAlignment = false })
@@ -1475,7 +1496,7 @@ private fun CanvasWorkspace(
         val face: @Composable (Modifier) -> Unit = { faceModifier ->
             CanvasFace(
                 state, snapshot, selected, onWidget, onMoveWidget, onTransformImage,
-                selection.onBegin, alignment, { showAlignment = true }, faceModifier,
+                selection.onBegin, alignment, { showAlignment = true }, { showSamples = true }, faceModifier,
             )
         }
         val actions: @Composable (WidgetGuide) -> Unit = { widget ->
@@ -1598,6 +1619,7 @@ private fun CanvasFace(
     onHoldWidget: (Int) -> Unit,
     alignment: CanvasAlignment,
     onOpenAlignment: () -> Unit,
+    onOpenSamples: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Playing is the face as the watch shows it; Pause shows it at rest, on the first frame
@@ -1629,7 +1651,13 @@ private fun CanvasFace(
                 playAnimations = playing,
                 alignment = alignment,
             )
-            Row(Modifier.height(CanvasPlayToggleHeight), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.height(CanvasPlayToggleHeight).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onOpenSamples, enabled = !state.isWorking && !state.directInstall.isActive) {
+                    Text(stringResource(R.string.editor_sample_data), style = MaterialTheme.typography.labelMedium)
+                }
                 TextButton(onClick = onOpenAlignment) {
                     Text(stringResource(R.string.editor_canvas_alignment), style = MaterialTheme.typography.labelMedium)
                 }

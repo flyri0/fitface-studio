@@ -117,6 +117,7 @@ import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
 import dev.fitface.studio.core.model.ImportedProject
 import dev.fitface.studio.core.model.PreviewFrame
+import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.ProjectNaming
 import dev.fitface.studio.core.model.ProjectSummary
 import dev.fitface.studio.core.model.StyleManagement
@@ -2683,6 +2684,17 @@ class WatchFaceRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun setPreviewSamples(projectId: Long, samples: PreviewSamples): EditorSnapshot =
+        withContext(Dispatchers.Default) {
+            mutex.withLock {
+                val current = requireSession()
+                check(current.projectId == projectId) { "The preview project has changed." }
+                val snapshot = current.labelled(current.snapshot(samples = samples))
+                current.previewSamples = samples
+                snapshot
+            }
+        }
+
     override suspend fun refreshThumbnail(): EditorSnapshot = withContext(Dispatchers.Default) {
         mutex.withLock {
             val current = requireSession()
@@ -2699,7 +2711,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
                     "selectedVariant=aod.bin",
                 )
             }
-            val snapshot = current.snapshot()
+            val snapshot = current.snapshot(samples = PreviewSamples.DEFAULT)
             val styleIndex = snapshot.styleNames.indexOf(snapshot.activeStyleName)
             if (styleIndex < 0) {
                 throw WatchFaceException("The selected style is no longer part of this face.")
@@ -3640,12 +3652,13 @@ class WatchFaceRepositoryImpl @Inject constructor(
         /**
          * The snapshot the open built, once, and only while the session is exactly as it left
          * it: an edit replaces the container, a switch changes the variant and the installing
-         * style, a rename the name and a thumbnail update the thumbnail's container. Everything
-         * else the snapshot reads changes only with the container. Otherwise it builds afresh.
+         * style, a rename the name and a thumbnail update the thumbnail's container. The
+         * sample readings can also change independently of the container.
          */
         fun takeOpened(): EditorSnapshot? = opened?.also { opened = null }?.takeIf {
             it.container === currentContainer && it.variant == selectedVariantName &&
-                it.activeStyle == activeStyleName && it.name == projectName && it.thumbnail === thumbnailContainer
+                it.activeStyle == activeStyleName && it.name == projectName &&
+                it.thumbnail === thumbnailContainer && it.snapshot.previewSamples == previewSamples
         }?.snapshot
 
         fun currentState() = HistoryState(currentFile, activeStyleName, selectedVariantName,
@@ -4097,9 +4110,11 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val payload: ByteArray,
             val preview: WidgetPreview,
             val locale: String,
+            val samples: PreviewSamples,
         )
 
         private var cachedAodPreview: AodRender? = null
+        var previewSamples = PreviewSamples.DEFAULT
 
         fun previewLocale(): String = previewDictionaryLocale()
 
@@ -4117,24 +4132,24 @@ class WatchFaceRepositoryImpl @Inject constructor(
          * over the entry, but a 32-bit hash can collide, and a collision here would keep
          * showing the pre-edit picture as though the edit had not landed.
          */
-        fun aodPreview(): WidgetPreview? {
+        fun aodPreview(samples: PreviewSamples): WidgetPreview? {
             val entry = FaceResources.aodOrNull(currentContainer) ?: return null
             val locale = previewLocale()
-            cachedAodPreview?.takeIf { it.locale == locale }?.let { cached ->
+            cachedAodPreview?.takeIf { it.locale == locale && it.samples == samples }?.let { cached ->
                 if (cached.container === currentContainer) return cached.preview
                 if (cached.payload.contentEquals(entry.data) &&
                     cached.container.entries.filter { it.basename.startsWith("font_") }
                         .map { it.basename to it.data.toList() } ==
                     currentContainer.entries.filter { it.basename.startsWith("font_") }
                         .map { it.basename to it.data.toList() }) {
-                    cachedAodPreview = AodRender(currentContainer, entry.data, cached.preview, locale)
+                    cachedAodPreview = AodRender(currentContainer, entry.data, cached.preview, locale, samples)
                     return cached.preview
                 }
             }
             val preview = WidgetPreviewComposer.compose(
-                entry, currentContainer.entries, WidgetTextRasterizer::render, locale,
+                entry, currentContainer.entries, WidgetTextRasterizer::render, locale, samples,
             )
-            cachedAodPreview = AodRender(currentContainer, entry.data, preview, locale)
+            cachedAodPreview = AodRender(currentContainer, entry.data, preview, locale, samples)
             return preview
         }
 
@@ -4247,7 +4262,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
             return animationDeletion(variant, moving.globalIndex)
         }
 
-        fun snapshot(requestedStyle: String? = null): EditorSnapshot {
+        fun snapshot(requestedStyle: String? = null, samples: PreviewSamples = previewSamples): EditorSnapshot {
             val styles = styleEntries()
             if (styles.isEmpty()) throw IllegalArgumentException("No editable style entries found")
             // Resolving the *requested/shown* entry has to reach `aod.bin` too, unlike
@@ -4366,15 +4381,16 @@ class WatchFaceRepositoryImpl @Inject constructor(
             }
             // Every variant is reconstructed from its current records, in record order.
             // Pristine bytes remain useful for edit identity/resize, never for drawing.
-            val aodComposition = aodPreview()
-            val composition = if (isAod) requireNotNull(aodComposition) else {
+            val aodComposition = aodPreview(samples)
+            fun composeStyle(readings: PreviewSamples) =
                 WidgetPreviewComposer.compose(
                     selected,
                     currentContainer.entries,
                     WidgetTextRasterizer::render,
                     previewLocale(),
+                    readings,
                 )
-            }
+            val composition = if (isAod) requireNotNull(aodComposition) else composeStyle(samples)
             val widgetImageLayers = composition.widgetImageLayers
             val hands = widgets.filter { it.category == WidgetCategory.HAND }.map { it.globalIndex }.toSet()
             val handBounds = widgetImageLayers.filter { it.globalIndex in hands }.mapNotNull { layer ->
@@ -4420,11 +4436,14 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val pickerThumbnailAfter = if (!isAod && currentContainer !== originalContainer &&
                 !thumbnailRefreshed && report.errors.isEmpty()
             ) {
-                FaceEditor.renderedThumbnail(currentContainer, thumbnailIndex, composition.composed)
+                val thumbnailComposition =
+                    if (samples == PreviewSamples.DEFAULT) composition else composeStyle(PreviewSamples.DEFAULT)
+                FaceEditor.renderedThumbnail(currentContainer, thumbnailIndex, thumbnailComposition.composed)
             } else {
                 null
             }
             return EditorSnapshot(
+                previewSamples = samples,
                 projectId = projectId,
                 faceId = apk.faceId,
                 faceName = apk.faceName,

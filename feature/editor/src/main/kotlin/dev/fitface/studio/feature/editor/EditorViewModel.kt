@@ -20,6 +20,7 @@ import dev.fitface.studio.core.model.animationAddedBytes
 import dev.fitface.studio.core.model.animationStepThatFits
 import dev.fitface.studio.core.model.movingBackgroundBounds
 import dev.fitface.studio.core.model.EditorSnapshot
+import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.EditorVariant
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
@@ -2403,6 +2404,21 @@ class EditorViewModel @Inject constructor(
      * from the vendor's smaller `preview.bin` render, so every pass that resamples
      * them softens the result a little further.
      */
+    fun setPreviewSamples(samples: PreviewSamples) {
+        val state = mutableState.value
+        val snapshot = state.snapshot ?: return
+        if (state.isWorking || state.directInstall.isActive || snapshot.previewSamples == samples) return
+        mutableState.value = state.copy(isWorking = true, error = null)
+        viewModelScope.launch {
+            runCatching { repository.setPreviewSamples(snapshot.projectId, samples) }
+                .onSuccess { updated ->
+                    mutableState.value = mutableState.value.copy(snapshot = updated, isWorking = false)
+                }
+                .onFailure(::showFailure)
+            saveQueuedColours()
+        }
+    }
+
     fun refreshThumbnail() {
         val snapshot = mutableState.value.snapshot ?: return
         if (!snapshot.canRefreshThumbnail) return

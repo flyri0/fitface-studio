@@ -1,0 +1,25 @@
+<resources>
+    <string name="editor_sample_data">Sample data</string>
+    <string name="editor_sample_hint">Simulate the readings used by this style. Changes apply to the preview.</string>
+    <string name="editor_sample_empty">This style has no adjustable sample readings.</string>
+    <string name="editor_sample_apply">Apply to preview</string>
+    <string name="editor_sample_defaults">Restore defaults</string>
+    <string name="editor_sample_clock">Local clock</string>
+    <string name="editor_sample_second_clock">Second clock</string>
+    <string name="editor_sample_date">Date</string>
+    <string name="editor_sample_time">Time (24-hour)</string>
+    <string name="editor_sample_steps">Steps</string>
+    <string name="editor_sample_battery">Battery (%)</string>
+    <string name="editor_sample_heart_rate">Heart rate (bpm)</string>
+    <string name="editor_sample_calories">Calories</string>
+    <string name="editor_sample_distance">Distance</string>
+    <string name="editor_sample_temperature">Temperature (°C)</string>
+    <string name="editor_sample_weather">Weather frame index</string>
+    <string name="editor_sample_source_70">Source 70</string>
+    <string name="editor_sample_active_minutes">Active minutes</string>
+    <string name="editor_sample_floors">Floors</string>
+    <string name="editor_sample_blood_oxygen">Blood oxygen (%)</string>
+    <string name="editor_sample_sleep">Sleep (hours)</string>
+    <string name="editor_sample_water">Water</string>
+    <string name="editor_sample_range">%1$d to %2$d</string>
+</resources>

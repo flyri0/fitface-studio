@@ -8,6 +8,7 @@ import dev.fitface.studio.core.format.WidgetPreviewSample
 import dev.fitface.studio.core.format.WidgetText
 import dev.fitface.studio.core.format.WidgetTextResources
 import dev.fitface.studio.core.model.PreviewFrame
+import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.WidgetAnimation
 import dev.fitface.studio.core.model.WidgetImageLayer
 import dev.fitface.studio.core.model.WidgetLayerComposer
@@ -21,11 +22,12 @@ internal object WidgetPreviewComposer {
         resources: List<ContainerEntry> = emptyList(),
         textRasterizer: ((WidgetText, Int, Int) -> PreviewFrame)? = null,
         locale: String = "en",
+        samples: PreviewSamples = PreviewSamples.DEFAULT,
     ): WidgetPreview {
         val panel = FaceRecordParser.panelSize(entry)
         val guides = FaceRecordParser.widgetGuides(entry)
         val byIndex = guides.associateBy { it.globalIndex }
-        val textResources = WidgetTextResources(resources, locale)
+        val textResources = WidgetTextResources(resources, locale, samples)
         val decoded = mutableMapOf<Int, PreviewFrame>()
         val layers = mutableListOf<WidgetImageLayer>()
         val animations = mutableListOf<WidgetAnimation>()
@@ -44,7 +46,7 @@ internal object WidgetPreviewComposer {
             var dy = 0
             val frame: PreviewFrame? = when (record.widgetType) {
                 1 -> raster()
-                3 -> raster(WidgetPreviewSample.spriteFrame(record.sourceId, record.frameCount ?: 0))
+                3 -> raster(WidgetPreviewSample.spriteFrame(record.sourceId, record.frameCount ?: 0, samples))
                 4 -> if (f.byte(0x25) != 0 && f.short(0x26) != 0) {
                     // Every frame, for the canvas to play; the layer stays frame 0, what a
                     // still render shows.
@@ -64,7 +66,7 @@ internal object WidgetPreviewComposer {
                 } else null
                 2 -> {
                     val image = raster()
-                    val fraction = WidgetPreviewSample.fraction(record.sourceId)
+                    val fraction = WidgetPreviewSample.fraction(record.sourceId, samples)
                     if (image == null || fraction == null) null else {
                         val angle = WidgetPreviewSample.handAngle(f.signed(0x24), f.signed(0x26), fraction)
                         val rotated = rotate(image, f.signed(0x20), f.signed(0x22), angle)
@@ -85,7 +87,7 @@ internal object WidgetPreviewComposer {
                     }
                 }
                 6, 16, 17 -> {
-                    val progress = WidgetPreviewSample.fraction(record.sourceId)
+                    val progress = WidgetPreviewSample.fraction(record.sourceId, samples)
                     val texture = if (record.widgetType == 6) null else raster()
                     if (progress == null || (record.widgetType != 6 && texture == null) ||
                         guide.width !in 1..1024 || guide.height !in 1..1024) null else {
@@ -101,7 +103,7 @@ internal object WidgetPreviewComposer {
                 }
                 7 -> {
                     // A Badge stores endpoints, not an extent. Preserve direction on reversed rules.
-                    val progress = WidgetPreviewSample.fraction(record.sourceId)
+                    val progress = WidgetPreviewSample.fraction(record.sourceId, samples)
                     val thickness = f.byte(0x30)
                     if (progress == null || thickness == 0) null else {
                         val pad = (thickness + 1) / 2

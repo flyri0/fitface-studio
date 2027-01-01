@@ -95,7 +95,10 @@ thumbnail cannot feed its scaled pixels back into the scene. Original-container
 identity matching remains necessary for pristine resize resampling and resets,
 but it is no longer a prerequisite for a widget to draw.
 
-The sample is 28 December 2024, 10:08:00, with illustrative health readings.
+The default sample is 28 December 2024, 10:08:00, with illustrative health readings.
+The Canvas sample data dialog can override these readings for the current editor
+session. Picker thumbnails render with the default sample, and the exported
+widget records keep their firmware reading sources.
 Locale dictionaries follow supported phone languages with English fallback. Font
 substitution and unavailable content are disclosed on Canvas and Install; this is a
 resource-based preview, not a pixel-exact emulator of the watch's GUI or live sensors.

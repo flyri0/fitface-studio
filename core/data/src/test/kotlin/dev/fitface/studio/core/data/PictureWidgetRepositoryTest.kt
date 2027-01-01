@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.fitface.studio.core.data.db.FitFaceDatabase
+import dev.fitface.studio.core.format.FaceEditor
 import dev.fitface.studio.core.format.FaceRecordParser
 import dev.fitface.studio.core.format.Fit3Container
 import dev.fitface.studio.core.format.FontBinding
@@ -16,6 +17,8 @@ import dev.fitface.studio.core.model.EditorSnapshot
 import dev.fitface.studio.core.model.FacePackage
 import dev.fitface.studio.core.model.HandSweep
 import dev.fitface.studio.core.model.PictureSizePreset
+import dev.fitface.studio.core.model.PreviewMetric
+import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
@@ -116,6 +119,51 @@ class PictureWidgetRepositoryTest {
         val size = prepared.sizes.single { it.preset == preset }
         return repository.addPicture(prepared.handle, s.projectId, s.selectedVariant.basename, size.percent,
             x ?: (256 - size.width) / 2, y ?: (402 - size.height) / 2, tint)
+    }
+
+    @Test fun sampleReadingsRedrawValuesAndSpriteFramesWithoutChangingTheProject() = runBlocking {
+        val original = repository.openPackage(face("00106"))
+        val originalBytes = bytes()
+        val weather = original.widgets.single { it.sequenceId == 69 && it.frameCount == 24 }
+        val steps = original.widgets.single { it.category == WidgetCategory.VALUE && it.readingSources == listOf(29) }
+        val target = SpriteFrameTarget(original.projectId, original.selectedVariant.basename,
+            weather.globalIndex, weather.sequenceId, weather.x, weather.y)
+        val frames = repository.spriteFrames(target)
+        val other = frames.first { !it.preview.argb.contentEquals(frames.first().preview.argb) }
+        val samples = PreviewSamples(readings = mapOf(PreviewMetric.WEATHER_ICON to other.index, PreviewMetric.STEPS to 4200))
+        val changed = repository.setPreviewSamples(original.projectId, samples)
+        fun layer(snapshot: EditorSnapshot, index: Int) =
+            snapshot.widgetImageLayers.single { it.globalIndex == index }.frame.argb
+
+        assertArrayEquals(other.preview.argb, layer(changed, weather.globalIndex))
+        assertTrue(!layer(original, steps.globalIndex).contentEquals(layer(changed, steps.globalIndex)))
+        assertEquals(samples, repository.currentSnapshot(null).previewSamples)
+        assertEquals(original.undoKind, changed.undoKind)
+        assertEquals(original.isDirty, changed.isDirty)
+        assertArrayEquals(originalBytes, bytes())
+        val thumbnail = requireNotNull(FaceEditor.renderedThumbnail(
+            Fit3Container.parse(originalBytes),
+            original.styleNames.indexOf(original.activeStyleName),
+            original.composedPreview,
+        ))
+        val refreshed = repository.refreshThumbnail()
+        assertArrayEquals(thumbnail.argb, requireNotNull(refreshed.pickerThumbnail).argb)
+        assertEquals(samples, refreshed.previewSamples)
+        val reset = repository.setPreviewSamples(original.projectId, PreviewSamples.DEFAULT)
+        assertArrayEquals(original.composedPreview.argb, reset.composedPreview.argb)
+    }
+
+    @Test fun sampleTimeMovesHandsAndRedrawsTheCachedAod() = runBlocking {
+        val original = repository.openPackage(face("00046"))
+        val hand = original.canvasWidgets.single { it.category == WidgetCategory.HAND && it.sequenceId == 9 }
+        val samples = PreviewSamples.DEFAULT.copy(clock = PreviewSamples.DEFAULT.clock.withMinute(40))
+        val changed = repository.setPreviewSamples(original.projectId, samples)
+        val moved = changed.canvasWidgets.single { it.globalIndex == hand.globalIndex }
+        assertTrue(moved.sampledBounds != hand.sampledBounds)
+        val aod = repository.currentSnapshot("aod.bin")
+        assertEquals(samples, aod.previewSamples)
+        assertArrayEquals(requireNotNull(changed.aodThumbnail).argb, aod.composedPreview.argb)
+        assertTrue(!requireNotNull(original.aodThumbnail).argb.contentEquals(aod.composedPreview.argb))
     }
 
     @Test fun replacingWeatherFrameUpdatesOnlyTheSharedRasterAndSurvivesReopening() = runBlocking {

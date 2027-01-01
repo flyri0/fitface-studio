@@ -1,5 +1,8 @@
 package dev.fitface.studio.core.format
 
+import dev.fitface.studio.core.model.PreviewMetric
+import dev.fitface.studio.core.model.PreviewSamples
+
 /** Bounded access to named fields; no searching opaque words for plausible references. */
 class WidgetFields(private val entry: ContainerEntry, private val record: WidgetRecord) {
     fun byte(offset: Int): Int {
@@ -11,43 +14,76 @@ class WidgetFields(private val entry: ContainerEntry, private val record: Widget
     fun word(offset: Int): Int = short(offset) or (short(offset + 2) shl 16)
 }
 
-/** Deterministic preview only: 28 Dec 2024, 10:08, and illustrative sensor readings. */
+/** Maps simulated readings to the firmware's widget source IDs. */
 object WidgetPreviewSample {
     fun handAngle(startDegrees: Int, endDegrees: Int, fraction: Double): Double =
         startDegrees + fraction * (endDegrees - startDegrees)
-    fun value(source: Int): Int? = when (source) {
-        0 -> 0
-        1 -> 10; 2 -> 1; 3 -> 0; 5 -> 0
-        9 -> 8; 10 -> 0; 11 -> 8; 13, 14, 15 -> 0
-        17 -> 5; 18 -> 28; 19 -> 2; 20 -> 8
-        21 -> 12; 22 -> 1; 23 -> 2
-        24 -> 2024; 25 -> 2; 26 -> 0; 27 -> 2; 28 -> 4
-        29 -> 7500; 37 -> 75; 41 -> 72; 48 -> 350; 55 -> 5
-        62 -> 25; 69 -> 0; 70 -> 50; 71 -> 30; 72 -> 6
-        102 -> 98; 104 -> 8; 115 -> 4
-        106 -> 1; 107 -> 3; 109 -> 0; 110 -> 8
-        122 -> 12; 123 -> 5; 124 -> 28; 125 -> 1
-        117 -> 0; 118 -> 2; 119 -> 4
-        // Secondary-zone and service strings have no configuration in a face package.
-        else -> null
+    fun value(source: Int, samples: PreviewSamples = PreviewSamples.DEFAULT): Int? {
+        val time = samples.clock
+        val second = samples.secondClock
+        return when (source) {
+            0 -> 0
+            1 -> time.hour
+            2 -> time.hour / 10
+            3 -> time.hour % 10
+            5 -> time.hour / 12
+            9 -> time.minute
+            10 -> time.minute / 10
+            11 -> time.minute % 10
+            13 -> time.second
+            14 -> time.second / 10
+            15 -> time.second % 10
+            17 -> time.dayOfWeek.value - 1
+            18 -> time.dayOfMonth
+            19 -> time.dayOfMonth / 10
+            20 -> time.dayOfMonth % 10
+            21 -> time.monthValue
+            22 -> time.monthValue / 10
+            23 -> time.monthValue % 10
+            24 -> time.year
+            25 -> time.year / 1000
+            26 -> time.year / 100 % 10
+            27 -> time.year / 10 % 10
+            28 -> time.year % 10
+            106 -> second.hour / 10
+            107 -> second.hour % 10
+            109 -> second.minute / 10
+            110 -> second.minute % 10
+            117 -> (time.hour + 2) % 12
+            118 -> (time.hour + 4) % 12
+            119 -> (time.hour + 6) % 12
+            122 -> second.monthValue
+            123 -> second.dayOfWeek.value - 1
+            124 -> second.dayOfMonth
+            125 -> second.hour / 12
+            else -> PreviewMetric.forSource(source)?.let { samples[it] }
+        }
     }
 
-    fun fraction(source: Int): Double? = when (source) {
-        1 -> (10.0 + 8.0 / 60) / 12
-        9 -> 8.0 / 60; 13 -> 0.0
-        17 -> 6.0 / 7; 21 -> 11.0 / 12
-        29 -> 0.75; 37 -> 0.75; 41 -> 0.36; 48 -> 0.7
-        70, 71, 115 -> 0.5; 104 -> 0.8
-        else -> null
+    fun fraction(source: Int, samples: PreviewSamples = PreviewSamples.DEFAULT): Double? {
+        val time = samples.clock
+        val minute = time.minute + time.second / 60.0
+        return when (source) {
+            1 -> (time.hour % 12 + minute / 60) / 12
+            9 -> minute / 60
+            13 -> time.second / 60.0
+            17 -> time.dayOfWeek.value / 7.0
+            21 -> (time.monthValue - 1) / 12.0
+            else -> {
+                val metric = PreviewMetric.forSource(source) ?: return null
+                val goal = metric.dialGoal ?: return null
+                (samples[metric].toDouble() / goal).coerceIn(0.0, 1.0)
+            }
+        }
     }
 
-    fun spriteFrame(source: Int, count: Int): Int {
+    fun spriteFrame(source: Int, count: Int, samples: PreviewSamples = PreviewSamples.DEFAULT): Int {
         if (count <= 0) return 0
         val frame = when (source) {
-            21 -> 11
+            21 -> samples.clock.monthValue - 1
             29, 37, 41, 48, 70, 71, 115 ->
-                ((fraction(source) ?: 0.0) * (count - 1)).toInt()
-            else -> value(source) ?: 0
+                ((fraction(source, samples) ?: 0.0) * (count - 1)).toInt()
+            else -> value(source, samples) ?: 0
         }
         return Math.floorMod(frame, count)
     }
@@ -64,7 +100,11 @@ data class WidgetText(
 )
 
 /** Package dictionaries and numbered bindings; glyphs themselves live in watch ROM. */
-class WidgetTextResources(entries: List<ContainerEntry>, private val locale: String = "en") {
+class WidgetTextResources(
+    entries: List<ContainerEntry>,
+    private val locale: String = "en",
+    private val samples: PreviewSamples = PreviewSamples.DEFAULT,
+) {
     private val byName = entries.associateBy { it.basename }
     private val dictionary = (byName["font_$locale.bin"] ?: byName["font_en.bin"])
         ?.let { runCatching { LocaleDictionary.parse(it).items }.getOrNull() }
@@ -103,7 +143,7 @@ class WidgetTextResources(entries: List<ContainerEntry>, private val locale: Str
         val fields = WidgetFields(entry, record)
         fun item(index: Int): String? = if (index == 0xFFFF) "" else dictionary?.getOrNull(index)
         fun dynamic(source: Int, base: Int, numeric: Boolean, selector: Int, max: Int): String? {
-            val value = WidgetPreviewSample.value(source) ?: return null
+            val value = WidgetPreviewSample.value(source, samples) ?: return null
             if (!numeric) {
                 if (base == 0xFFFF) return ""
                 // Calendar word tables are zero-based; numeric months remain 1..12.

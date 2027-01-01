@@ -1,0 +1,25 @@
+<resources>
+    <string name="editor_sample_data">Dados de amostra</string>
+    <string name="editor_sample_hint">Simule as leituras usadas por este estilo. As mudanças aparecem na prévia.</string>
+    <string name="editor_sample_empty">Este estilo não tem leituras de amostra ajustáveis.</string>
+    <string name="editor_sample_apply">Aplicar à prévia</string>
+    <string name="editor_sample_defaults">Restaurar padrões</string>
+    <string name="editor_sample_clock">Relógio local</string>
+    <string name="editor_sample_second_clock">Segundo relógio</string>
+    <string name="editor_sample_date">Data</string>
+    <string name="editor_sample_time">Horário (24 h)</string>
+    <string name="editor_sample_steps">Passos</string>
+    <string name="editor_sample_battery">Bateria (%)</string>
+    <string name="editor_sample_heart_rate">Frequência cardíaca (bpm)</string>
+    <string name="editor_sample_calories">Calorias</string>
+    <string name="editor_sample_distance">Distância</string>
+    <string name="editor_sample_temperature">Temperatura (°C)</string>
+    <string name="editor_sample_weather">Índice do quadro de clima</string>
+    <string name="editor_sample_source_70">Fonte 70</string>
+    <string name="editor_sample_active_minutes">Minutos ativos</string>
+    <string name="editor_sample_floors">Andares</string>
+    <string name="editor_sample_blood_oxygen">Oxigênio no sangue (%)</string>
+    <string name="editor_sample_sleep">Sono (horas)</string>
+    <string name="editor_sample_water">Água</string>
+    <string name="editor_sample_range">%1$d a %2$d</string>
+</resources>
