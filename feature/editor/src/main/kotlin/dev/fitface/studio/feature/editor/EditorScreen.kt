@@ -223,11 +223,6 @@ fun EditorRoute(
         HandPivotDialog(editor, state.snapshot?.selectedVariantLabel(), state.isWorking,
             viewModel::closeHandPivot, viewModel::setSelectedHandPivot)
     }
-    state.spriteDraft?.let { draft ->
-        SpriteCreationDialog(draft, state.snapshot?.selectedVariantLabel(), state.isWorking,
-            viewModel::chooseSpriteSource, viewModel::setSpriteMaxSide, viewModel::assignSpriteFrames,
-            viewModel::addSprite, viewModel::closeSpriteDraft)
-    }
     val context = LocalContext.current
     // A multi-megabyte transfer outlasts a short screen timeout, and nobody has shown one
     // survives the phone locking part-way. Holding the screen on while the watch is
@@ -404,7 +399,6 @@ fun EditorRoute(
         onImageTint = viewModel::setBackgroundTint,
         onBackgroundScope = viewModel::setBackgroundThisStyleOnly,
         pictures = PictureActions(
-            onAddSprite = viewModel::startSprite,
             onChoose = { picturePicker.launch(PickableMediaTypes) },
             onStep = viewModel::setMovingPictureStep,
             onTransform = viewModel::transformPicture,
@@ -1495,7 +1489,7 @@ private fun CanvasWorkspace(
     var livePreview by remember(snapshot) { mutableStateOf<EditorSnapshot?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val canPlayPreview = hasClock && canSetSamples && !showSamples && !showAlignment &&
-        state.spriteFrames == null && state.handPivotEditor == null && state.spriteDraft == null
+        state.spriteFrames == null && state.handPivotEditor == null
     val renderClock by rememberUpdatedState(renderPreviewClock)
     LaunchedEffect(snapshot, previewPlaying, canPlayPreview, lifecycle) {
         if (!canPlayPreview) return@LaunchedEffect
@@ -1809,7 +1803,6 @@ internal fun editKindLabel(kind: EditKind): String = stringResource(
         EditKind.SPRITE_FRAME -> R.string.editor_edit_kind_sprite_frame
         EditKind.HAND_SWEEP -> R.string.editor_edit_kind_hand_sweep
         EditKind.HAND_PIVOT -> R.string.editor_edit_kind_hand_pivot
-        EditKind.ADD_SPRITE -> R.string.editor_edit_kind_add_sprite
         EditKind.IMAGE_BLINK -> R.string.editor_edit_kind_image_blink
     },
 )
@@ -2811,8 +2804,6 @@ private fun WidgetsWorkspace(
                         Modifier.fillMaxWidth(), enabled = enabled, style = FitButtonStyle.Secondary)
                     FitButton(stringResource(R.string.editor_text_open), pictures.onAddText,
                         Modifier.fillMaxWidth(), enabled = enabled, style = FitButtonStyle.Secondary)
-                    FitButton(stringResource(R.string.editor_create_sprite), pictures.onAddSprite,
-                        Modifier.fillMaxWidth(), enabled = enabled, style = FitButtonStyle.Secondary)
                     if (state.readingFrames) ReadingFramesLine()
                 }
             }
@@ -3382,7 +3373,6 @@ private fun WidgetScope(
                 label,
                 when (widget.addedKind) {
                     AddedWidgetKind.PICTURE -> stringResource(R.string.editor_picture_scope)
-                    AddedWidgetKind.SPRITE -> stringResource(R.string.editor_sprite_added_scope)
                     AddedWidgetKind.MOVING_PICTURE -> stringResource(R.string.editor_moving_picture_scope)
                     else -> stringResource(R.string.widget_import_scope, widget.importedFromFaceId.orEmpty())
                 },

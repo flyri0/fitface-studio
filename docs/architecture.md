@@ -400,7 +400,7 @@ those names earlier, but neither behaviour is the containment mechanism.
 | Unopenable pristine container | Same validation/error funnel as package download |
 | Invalid/oversized edited container | Must remain deliverable under the 4 MiB limit |
 | Foreign entry paths | Schema 1: exact original list; schema 2: original paths in order plus bounded validated font additions; schema 3: declared ordered style survivors and validated shared-resource closure |
-| Missing/inconsistent provenance | Schema 2 requires donor origins. Schema 3 also requires complete native identities and the original digest. Schema 4 requires a saved artwork turn, schema 5 a picture origin, schema 6 a clock font, schema 7 artwork tints, schema 8 replacement samples matching existing source images, and schema 9 an added sprite with its native reading and baseline. |
+| Missing/inconsistent provenance | Schema 2 requires donor origins. Schema 3 also requires complete native identities and the original digest. Schema 4 requires a saved artwork turn, schema 5 a picture origin, schema 6 a clock font, schema 7 artwork tints, and schema 8 replacement samples matching existing source images. |
 
 Clamp manifest strings; an invalid selected-style name becomes no saved selection.
 After validation, creation uses the row/files cleanup contract above. Failed import

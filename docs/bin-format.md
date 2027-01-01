@@ -625,31 +625,6 @@ is a valid image-section offset. The counts are self-evidently right:
 A digit sprite is a frame table, not an atlas: each frame is a separate 50 × 90
 image record.
 
-**Add sprite** appends a type-3 record and a frame table to the selected variant.
-The source picker follows the SM-R390 firmware selector map above.
-
-| Reading | Sources | Slot order |
-| --- | --- | --- |
-| Weekday | 17 | Monday through Sunday |
-| Day of month | 19, 20 | Tens 0–3 and units 0–9, one sprite per digit |
-| Month | 21, 22, 23 | January through December for 21, tens 0–1 and units 0–9 for the digits |
-| Year | 25–28 | Thousands, hundreds, tens and units, each 0–9 |
-| Time | 1, 2, 3, 5, 10, 11, 14, 15 | Hour 00–23, individual digits, and AM then PM |
-| Second clock and hour offsets | 106, 107, 109, 110, 117–119, 125 | Second clock digits and AM/PM, or local hour offsets on a 12-slot dial |
-| Weather | 69 | 24 firmware condition slots in index order |
-| Level readings | 29, 37, 41, 48, 70, 71, 115 | 11 levels from minimum to maximum. Battery uses the mode from stock face 00001 |
-
-The full day and year numbers (18 and 24) are text readings. Build them from
-the digit sources for custom artwork. The Sprite selector explicitly excludes
-full minute and second tables (9 and 13).
-
-Frames share the first image's fitted dimensions and one RGB565 format for the
-whole pool, with alpha if any frame needs it. A batch is assigned in filename
-order. The project saves the original frame table for later replacement and
-resize. Firmware coverage comes from the selector analysis. Stock examples
-establish the layout for weekday, clock digits, weather and battery; the new
-editor flow still needs a physical-watch check, especially for health readings in AOD.
-
 **Frames** below the canvas opens **Edit sprite frames**, which shows the table in slot order and replaces the raster referenced by
 the chosen slot in the selected variant. It keeps the reading source, count, slot mapping,
 format and geometry. Multiple slots or widgets that point at the same raster share the

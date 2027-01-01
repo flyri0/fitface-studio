@@ -28,7 +28,6 @@ import dev.fitface.studio.core.ui.fitText
 
 /** What placing a picture can do; see [EditorViewModel.preparePicture] and what follows it. */
 internal class PictureActions(
-    val onAddSprite: () -> Unit,
     /** Pick an image, a GIF or a video; see [EditorViewModel.choosePicture]. */
     val onChoose: () -> Unit,
     /** A moving picture's frame step. */
