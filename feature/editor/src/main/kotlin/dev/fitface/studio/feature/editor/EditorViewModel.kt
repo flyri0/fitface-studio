@@ -46,6 +46,7 @@ import dev.fitface.studio.core.model.UserMessage
 import dev.fitface.studio.core.model.VariantKind
 import dev.fitface.studio.core.model.WatchFaceException
 import dev.fitface.studio.core.model.WidgetGuide
+import dev.fitface.studio.core.model.CompositeFont
 import dev.fitface.studio.core.model.WidgetResizeStepPercent
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
@@ -2184,6 +2185,18 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    fun setSelectedCompositeFont(font: CompositeFont) {
+        val current = mutableState.value
+        if (current.isWorking || current.multiSelection.isNotEmpty()) return
+        val snapshot = current.snapshot ?: return
+        val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
+        if (widget.compositeFont == null) return
+        operate {
+            repository.setCompositeFont(snapshot.selectedVariant.basename, widget.globalIndex,
+                widget.sequenceId, widget.x, widget.y, font, current.applyWidgetEditsToAllStyles)
+        }
+    }
+
     fun rotateSelectedWidget(angleTenths: Int) {
         val current = mutableState.value
         if (current.isWorking) return
@@ -2222,7 +2235,7 @@ class EditorViewModel @Inject constructor(
         val selected = snapshot.widgets.singleOrNull {
             it.globalIndex == current.selectedWidgetIndex
         } ?: return
-        if (selected.colorArgb == null || selected.colorArgb == colorArgb) return
+        if (!colourChanges(selected, colorArgb)) return
         if (colorArgb != null && colorArgb ushr 24 != 0xFF) return
         val style = snapshot.selectedVariant.basename
         val allStyles = current.applyWidgetEditsToAllStyles
@@ -2239,7 +2252,7 @@ class EditorViewModel @Inject constructor(
 
     /** Whether [colour], or the original for null, would change [widget]'s colour. */
     private fun colourChanges(widget: WidgetGuide, colour: Int?): Boolean =
-        widget.colorArgb != null && widget.colorArgb != (colour ?: widget.originalColorArgb ?: widget.colorArgb)
+        widget.canChangeColor && widget.selectedColor != (colour ?: widget.originalColor)
 
     fun removeSelectedWidget() {
         val snapshot = mutableState.value.snapshot ?: return

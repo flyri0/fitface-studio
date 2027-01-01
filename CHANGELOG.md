@@ -27,6 +27,13 @@ How to write this changelog
   that strays from that.
 -->
 
+## Unreleased
+
+Added:
+
+- Choose a built-in watch font and size for a Composite widget in **Edit widget**, including LED Digital with a segmented preview.
+- Change the colour of saved pictures and clock sprites from **Colour**, and restore their original colours.
+
 ## 0.3.2 (code `32`) — 2026-12-04
 
 Fixed:

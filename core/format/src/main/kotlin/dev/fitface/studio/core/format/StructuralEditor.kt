@@ -821,14 +821,35 @@ object StructuralEditor {
             list.forEach { redraw ->
                 val target = FaceRecordParser.scanWidgets(entry).singleOrNull { it.globalIndex == redraw.globalIndex }
                     ?: throw Fit3FormatException("$variant: widget ${redraw.globalIndex} is missing")
-                val data = turnedPoolEntry(entry, redraw.pristine.entry, target, redraw.pristine.sources,
-                    redraw.turn, redraw.turn, requested = null, keepCentre = false, redraw = true)
+                val data = if (redraw.turn == 0) redrawUnturnedPool(entry, redraw, target)
+                    else turnedPoolEntry(entry, redraw.pristine.entry, target, redraw.pristine.sources,
+                        redraw.turn, redraw.turn, requested = null, keepCentre = false, redraw = true)
                 if (data.size != entry.data.size) throw Fit3FormatException("a redraw changed the style's length")
                 entry = entry.copy(data = data, size = data.size)
             }
             replacements[entry.index] = entry.data
         }
         return rebuild(source, replacements)
+    }
+
+    private fun redrawUnturnedPool(entry: ContainerEntry, redraw: ArtworkRedraw, target: WidgetRecord): ByteArray {
+        val origins = frameOrigins(entry, redraw.pristine.entry, redraw.pristine.sources, target.globalIndex)
+            ?: throw Fit3FormatException("This widget's original artwork is missing.")
+        val images = FaceRecordParser.scanImages(entry)
+        val data = entry.data.copyOf()
+        origins.forEach { (index, original) ->
+            val image = images[index]
+            if (original.format != image.format) throw Fit3FormatException("The original picture uses a different colour format.")
+            val raster = ByteArrayOutputStream(IMAGE_HEADER_SIZE + image.dataSize)
+            writeResizedFrame(raster, entry, image, original, redraw.pristine.entry, image.width, image.height)
+            val bytes = raster.toByteArray()
+            if (bytes.size != IMAGE_HEADER_SIZE + image.dataSize) {
+                throw Fit3FormatException("A redraw changed the size of a picture.")
+            }
+            // Only replace the palette/samples. Current headers and trailers belong to the current record.
+            bytes.copyInto(data, image.pixelOffset, IMAGE_HEADER_SIZE, IMAGE_HEADER_SIZE + image.pixelDataSize)
+        }
+        return data
     }
 
     /**

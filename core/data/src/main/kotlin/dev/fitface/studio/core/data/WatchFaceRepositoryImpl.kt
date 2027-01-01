@@ -14,8 +14,10 @@ import dev.fitface.studio.core.data.db.ProjectDao
 import dev.fitface.studio.core.data.db.ProjectEntity
 import dev.fitface.studio.core.format.BackgroundDeletion
 import dev.fitface.studio.core.format.ArtworkFont
+import dev.fitface.studio.core.format.ArtworkTint
 import dev.fitface.studio.core.format.BackgroundImporter
 import dev.fitface.studio.core.format.ClockDigits
+import dev.fitface.studio.core.format.CompositeFontEditor
 import dev.fitface.studio.core.format.BackgroundImportEdit
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
@@ -52,6 +54,8 @@ import dev.fitface.studio.core.format.SessionLineage
 import dev.fitface.studio.core.format.MovingPicture
 import dev.fitface.studio.core.format.NativeWidgetOrigin
 import dev.fitface.studio.core.format.WIDGET_ANIMATION
+import dev.fitface.studio.core.format.WIDGET_SPRITE
+import dev.fitface.studio.core.format.WIDGET_STATIC
 import dev.fitface.studio.core.format.StructuralEdit
 import dev.fitface.studio.core.format.StructuralEditor
 import dev.fitface.studio.core.format.StyleWidgetMatch
@@ -78,6 +82,7 @@ import dev.fitface.studio.core.model.TextFont
 import dev.fitface.studio.core.model.ClockFontPreview
 import dev.fitface.studio.core.model.ClockFontRequest
 import dev.fitface.studio.core.model.ClockPart
+import dev.fitface.studio.core.model.CompositeFont
 import dev.fitface.studio.core.model.TextPicture
 import dev.fitface.studio.core.model.TextProblem
 import dev.fitface.studio.core.model.WidgetLabel
@@ -372,16 +377,23 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val current = requireSession()
             val source = picture?.takeIf { it.handle == handle }
                 ?: throw WatchFaceException("Choose the picture again.")
-            // The colour is baked into the baseline, so every later resize and turn keeps it.
-            val pixels = tint?.let { tinted(source.argb, it) } ?: source.argb
             val result = PictureWidget.insert(current.currentContainer, targetVariant, source.width, source.height,
-                pixels, percent, x, y)
+                source.argb, percent, x, y)
             val origins = current.originsWith("", targetVariant, result, AddedWidgetKind.PICTURE)
-            current.identities().withResources(current.originalContainer, result.edit.container)
-                .validate(current.originalContainer, result.edit.container, origins)
-            commit(current, result.edit.container,
+            val origin = requireNotNull(origins.find(targetVariant, result.globalIndex))
+            val saved = current.identities()
+            val tintRecord = tint?.let { ArtworkTint(it or 0xFF000000.toInt(), setOf(0)) }
+            val container = if (tintRecord == null) result.edit.container else {
+                val pristine = WidgetPristine(ArtworkTint.overlay(result.baseline, listOf(tintRecord)),
+                    mapOf(result.globalIndex to 0))
+                StructuralEditor.redrawArtwork(result.edit.container,
+                    listOf(StructuralEditor.ArtworkRedraw(targetVariant, result.globalIndex, pristine))).container
+            }
+            val lineage = saved.withTint(SessionLineage.importArtworkKey(origin.id), tintRecord)
+            commit(current, container,
                 result.edit.audit("${if (source.text) "Text" else "Picture"} added to $targetVariant"),
-                targetVariant, origins, kind = if (source.text) EditKind.TEXT_PICTURE else EditKind.PICTURE, group = group)
+                targetVariant, origins, lineage = lineage,
+                kind = if (source.text) EditKind.TEXT_PICTURE else EditKind.PICTURE, group = group)
         }
     }
 
@@ -420,7 +432,10 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 if (sets.isEmpty()) throw WatchFaceException("None of these is drawn from pictures a font can redraw here.")
                 val fonts = drawClockFonts(current, sets, typeface, request, saved)
                 if (fonts.isEmpty()) throw WatchFaceException("This font has none of these characters. Choose another.")
-                val lineage = fonts.entries.fold(saved) { state, (set, font) -> state.withFont(set.key, font) }
+                val lineage = fonts.entries.fold(saved) { state, (set, font) ->
+                    val drawn = state.withFont(set.key, font)
+                    if (request.tint == null) drawn else drawn.withTint(set.key, null)
+                }
                 val edit = redrawClock(current, fonts.keys, lineage)
                 lineage.withResources(current.originalContainer, edit.container)
                     .validate(current.originalContainer, edit.container, current.importOrigins)
@@ -477,7 +492,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
      */
     private fun drawClockFonts(current: Session, sets: List<Session.ClockSet>, typeface: android.graphics.Typeface,
         request: ClockFontRequest, saved: SessionLineage): Map<Session.ClockSet, ArtworkFont> {
-        val vendor = saved.copy(artworkFonts = null)
+        val vendor = saved.copy(artworkFonts = null, artworkTints = null)
         class Resolved(val set: Session.ClockSet, val pristine: ContainerEntry, val origins: Map<Int, ImageRecord>) {
             val first = origins.values.first()
             val frames by lazy(LazyThreadSafetyMode.NONE) {
@@ -2117,6 +2132,10 @@ class WatchFaceRepositoryImpl @Inject constructor(
         mutex.withLock {
             val current = requireSession()
             val targetIndices = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
+            if (widgetType == WIDGET_STATIC || widgetType == WIDGET_SPRITE) {
+                return@withLock tintWidgetArtwork(current, targetIndices, widgetType, sequenceId, x, y,
+                    colorArgb, applyToAllStyles, group)
+            }
             val edit = FaceEditor.recolorWidgetAcrossStyles(
                 source = current.currentContainer,
                 entryBasenames = targetIndices.keys.toList(),
@@ -2143,6 +2162,77 @@ class WatchFaceRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun setCompositeFont(
+        styleName: String,
+        globalIndex: Int,
+        sequenceId: Int,
+        x: Int,
+        y: Int,
+        font: CompositeFont,
+        applyToAllStyles: Boolean,
+    ): EditorSnapshot = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val current = requireSession()
+            val indices = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
+            val edit = CompositeFontEditor.setFont(
+                current.currentContainer, indices, sequenceId, x, y, font, current.fontSlots(),
+            ) ?: return@withLock current.labelled(current.snapshot(styleName))
+            commit(
+                current,
+                edit.container,
+                EditAuditSummary(
+                    edit.changedPayloadBytes,
+                    edit.changedStyles,
+                    sizeDelta = edit.sizeDelta,
+                    operation = "Composite font changed " + editScope(styleName, applyToAllStyles),
+                ),
+                styleName,
+                kind = EditKind.COMPOSITE_FONT,
+            )
+        }
+    }
+
+    private suspend fun tintWidgetArtwork(
+        current: Session,
+        indices: Map<String, Int>,
+        type: Int,
+        sequenceId: Int,
+        x: Int,
+        y: Int,
+        colour: Int?,
+        allStyles: Boolean,
+        group: Long?,
+    ): EditorSnapshot {
+        require(colour == null || colour ushr 24 == 0xFF) { "Widget colour must be opaque." }
+        val style = indices.keys.first()
+        val targets = StyleWidgetMatch.resolve(current.currentContainer, indices.keys.toList(), indices) { _, records ->
+            records.singleOrNull { it.globalIndex == indices[style] && it.widgetType == type &&
+                it.sequenceId == sequenceId && it.x == x && it.y == y }
+        }
+        var saved = current.identities()
+        val redraws = targets.mapNotNull { (entry, record) ->
+            val variant = entry.basename
+            val index = record.globalIndex
+            val key = current.artworkKey(variant, index)
+            val pristine = current.pristineWidgets(listOf(variant), variant, index, saved).getValue(variant)
+            val frames = StructuralEditor.frameOrigins(entry, pristine.entry, pristine.sources, index)
+            if (key == null || frames == null || FaceRecordParser.backgroundImage(entry)?.index in frames.keys) {
+                if (variant == style) throw WatchFaceException("This widget's artwork cannot be recoloured safely.")
+                return@mapNotNull null
+            }
+            val tint = colour?.let { ArtworkTint(it, frames.values.map { frame -> frame.index }.toSet()) }
+            if (saved.artworkTints?.get(key) == tint) return@mapNotNull null
+            saved = saved.withTint(key, tint)
+            StructuralEditor.ArtworkRedraw(variant, index,
+                current.pristineWidgets(listOf(variant), variant, index, saved).getValue(variant),
+                saved.turn(key))
+        }
+        if (redraws.isEmpty()) return current.labelled(current.snapshot(style))
+        val edit = StructuralEditor.redrawArtwork(current.currentContainer, redraws)
+        return commit(current, edit.container, edit.audit("Widget artwork colour changed " + editScope(style, allStyles)),
+            style, lineage = saved, kind = EditKind.COLOUR, group = group)
+    }
+
     override suspend fun resetWidgetColor(
         styleName: String,
         globalIndex: Int,
@@ -2156,6 +2246,10 @@ class WatchFaceRepositoryImpl @Inject constructor(
         mutex.withLock {
             val current = requireSession()
             val targetIndices = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
+            if (widgetType == WIDGET_STATIC || widgetType == WIDGET_SPRITE) {
+                return@withLock tintWidgetArtwork(current, targetIndices, widgetType, sequenceId, x, y,
+                    null, applyToAllStyles, group)
+            }
             // Each style's own original, because styles often differ in nothing but colour.
             val colors = targetIndices.mapNotNull { (variant, index) ->
                 current.originalColor(variant, index)?.let { variant to it }
@@ -2992,6 +3086,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
     // font is 6 for the same reason: dropped, the next resize would draw the old digits back.
     private fun storedState(current: Session) = StoredSessionState(
         schema = when {
+            !current.identities().artworkTints.isNullOrEmpty() -> 7
             !current.identities().artworkFonts.isNullOrEmpty() -> 6
             current.importOrigins?.hasPictures == true -> 5
             current.identities().artworkTurns.isNullOrEmpty() -> 3
@@ -3530,8 +3625,9 @@ class WatchFaceRepositoryImpl @Inject constructor(
             saved: SessionLineage = identities()): Map<String, WidgetPristine> {
             val imported = importOrigins?.find(styleName, index)
             if (imported != null) return mapOf(styleName to WidgetPristine(
-                ClockDigits.overlay(imported.entry(currentContainer.entryByBasename(styleName)),
-                    listOfNotNull(saved.font(SessionLineage.importArtworkKey(imported.id)))),
+                overlayArtwork(imported.entry(currentContainer.entryByBasename(styleName)), saved) {
+                    it == SessionLineage.importArtworkKey(imported.id)
+                },
                 imported.indices.associateWith { 0 }))
             return styleNames.associateWith { variant ->
                 val sources = saved.widgets.getValue(variant).mapNotNull { (index, origin) ->
@@ -3541,12 +3637,20 @@ class WatchFaceRepositoryImpl @Inject constructor(
             }
         }
 
-        /** [variant]'s original entry with the clock fonts [saved] keeps for it drawn over it. */
+        /** [variant]'s original entry with the saved clock fonts and tints drawn over it. */
         fun drawnOriginalEntry(variant: String, saved: SessionLineage = identities()): ContainerEntry {
             val original = originalEntry(variant)
-            val fonts = saved.artworkFonts ?: return original
             val prefix = SessionLineage.nativeArtworkKey(original.basename, 0).substringBeforeLast(':') + ":"
-            return ClockDigits.overlay(original, fonts.filterKeys { it.startsWith(prefix) }.values)
+            return overlayArtwork(original, saved) { it.startsWith(prefix) }
+        }
+
+        private fun overlayArtwork(entry: ContainerEntry, saved: SessionLineage, matches: (String) -> Boolean): ContainerEntry {
+            val fonts = saved.artworkFonts.orEmpty().filterKeys(matches)
+            val tints = saved.artworkTints.orEmpty().filterKeys(matches)
+            val styledFonts = fonts.map { (key, font) ->
+                tints[key]?.let { font.copy(colour = it.colour) } ?: font
+            }
+            return ArtworkTint.overlay(ClockDigits.overlay(entry, styledFonts), (tints - fonts.keys).values)
         }
 
         /** One set of [variant]'s clock pictures, the widget it is edited through, and where its font is kept. */
@@ -4058,13 +4162,15 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val savedTurns = identities().takeIf { !it.artworkTurns.isNullOrEmpty() }
             val movingPictures = movingPictureIndices(selected)
             val texts by lazy(LazyThreadSafetyMode.NONE) { WidgetTextResources(currentContainer.entries, previewLocale()) }
+            val guides = FaceRecordParser.widgetGuides(selected)
             val artworkKeys by lazy(LazyThreadSafetyMode.NONE) {
-                artworkKeys(selected.basename, FaceRecordParser.widgetGuides(selected)
-                    .filter { it.rotationKind == WidgetRotationKind.ARTWORK }.map { it.globalIndex }.toSet())
+                artworkKeys(selected.basename, guides.filter {
+                    it.placement != WidgetPlacement.BACKGROUND && (it.type == WIDGET_STATIC || it.type == WIDGET_SPRITE)
+                }.map { it.globalIndex }.toSet())
             }
             // Each widget drawing a set of clock pictures, by index, with the set.
             val clock = clockSets(selected.basename).flatMap { set -> set.set.widgets.map { it to set } }.toMap()
-            val widgets = FaceRecordParser.widgetGuides(selected).map { widget ->
+            val widgets = guides.map { widget ->
                 val duplicateSource = duplicateSources[widget.globalIndex]
                 val imported = importOrigins?.find(selected.basename, widget.globalIndex)
                 val original = imported?.let { FaceRecordParser.widgetGuides(it.entry(selected)).single() }
@@ -4115,6 +4221,11 @@ class WatchFaceRepositoryImpl @Inject constructor(
                     clockPart = clock[widget.globalIndex]?.set?.part,
                     // No lineage yet means nothing was edited, so no font is saved.
                     clockFont = clock[widget.globalIndex]?.let { lineage?.font(it.key)?.name },
+                    compositeFont = if (widget.category != WidgetCategory.COMPOSITE) null else
+                        texts.binding(currentRecords.getValue(widget.globalIndex))
+                            ?.let { CompositeFont(it.family, it.pixelSize) },
+                    canTintArtwork = widget.globalIndex in artworkKeys,
+                    artworkTint = artworkKeys[widget.globalIndex]?.let { lineage?.artworkTints?.get(it)?.colour },
                 )
             }
             // Every variant is reconstructed from its current records, in record order.
@@ -4298,9 +4409,7 @@ private data class StoredSessionState(
 ) {
     /**
      * Whether what each schema adds is there, and only there: 2 an import table, 3 the
-     * lineage, 4 an artwork turn, 5 an added picture, 6 a clock font. Pictures need 5 or
-     * more and 5 needs one; fonts exist exactly at 6. So a build that predates either refuses
-     * the project instead of saving it back without them.
+     * lineage, 4 an artwork turn, 5 an added picture, 6 a clock font, 7 an artwork tint.
      */
     fun isConsistent(): Boolean =
         (schema != 2 || importOrigins != null) &&
@@ -4308,11 +4417,13 @@ private data class StoredSessionState(
             (schema != 4 || lineage?.artworkTurns != null) &&
             (schema != 5 || importOrigins?.hasPictures == true) &&
             (importOrigins?.hasPictures != true || schema >= 5) &&
-            (schema >= 6) == (lineage?.artworkFonts != null)
+            (schema != 6 || lineage?.artworkFonts != null) &&
+            (lineage?.artworkFonts == null || schema >= 6) &&
+            (schema >= 7) == (lineage?.artworkTints != null)
 
     companion object {
         /** The newest session schema this build writes and reads. */
-        const val NEWEST = 6
+        const val NEWEST = 7
     }
 }
 

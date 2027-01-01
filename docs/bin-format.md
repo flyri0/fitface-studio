@@ -1000,7 +1000,7 @@ hour by 8×76px and second hand by 8×120px. Use the stored `+0x24/+0x26` sweep.
 
 Removal deletes; see [Deleting widgets](#deleting-widgets). Duplication appends rather
 than inserting mid-table. Unsupported operations
-include arbitrary construction, middle insertion, font replacement, unknown-pointer
+include arbitrary construction, middle insertion, embedding font programs, unknown-pointer
 rewriting and universal cross-firmware conversion. Manual schema-level opportunities
 are not necessarily editor features: a hand pivot, existing glyph-group reference
 (valid in every locale), or declared raster pointer can be patched with schema checks,
@@ -1122,7 +1122,7 @@ record order; deliberate hardware verification remains outstanding.
 | --- | --- | ---: | --- |
 | Raster resampling | Static, Sprite, Hand, image Arc, LineBar | 2,714 | Rewrite the shared pool in place |
 | Stored geometry | Vector Arc, Rule | 159 | Same-length field patch |
-| Font size | Value, Composite | 1,161 | Not offered |
+| Font size | Value, Composite | 1,161 | Composite sizes are set in the firmware font picker |
 
 The recorded census accepts 2,478/4,034 records across all 99 faces; excluded are
 1,161 text records, 388 backgrounds and 7 nonuniform Sprite pools. The earlier
@@ -1180,8 +1180,18 @@ Text box size does not resize text: `00005` stores a Composite as 180×40 and 18
 but renders identical 129×39 text at (63,360). Only 32/1,161 box heights equal font
 size (median ratio 1.2). Font size lives at binding `+0x58`; 122/180 bindings serve
 one widget per style, 58 serve 2–5, and 32 are shared between numbered styles and
-AOD. Changing one needs a separate shared-resource model and supported-family sizes.
-The preview approximates ROM fonts with Android fonts; it does not justify box-only scaling.
+AOD. The widget resize controls change the size of supported artwork and geometry.
+
+### Changing a Composite's firmware font
+
+**Edit widget** offers the families and dedicated sizes in [Font bindings](#font-bindings--92-bytes).
+`CompositeFontEditor` reuses an equivalent binding, overwrites a free appended binding, or
+appends one and synchronizes every variant's binding count. It writes the selected Composite's
+`+0x5E` reference and leaves its layout, colour, dictionary references and data sources intact.
+Vendor bindings and import baselines are preserved. Matching styles follow the editor's scope
+and always-on edits are isolated. The phone draws approximate glyphs, including a seven-segment
+approximation for the digits of LED Digital at 32 px. Glyph coverage depends on the watch's family
+and size.
 
 ### Rotating widgets
 
@@ -1459,7 +1469,7 @@ canvas widget at the expected place and size.
 | Rule | Contract |
 | --- | --- |
 | Raster | `IMAGE_RGB565` when every pixel is opaque, otherwise `IMAGE_RGB565_ALPHA`; a fully transparent pixel stores black; 4-byte zero trailer. Appended RGB565+A pictures with soft edges blend on the watch (probe T7, 2026-10-14) |
-| Baseline | The picture fitted within the panel width and one pixel less than its height, never enlarged. It is saved as a one-record entry, like an import's, and every resize and turn is drawn from it. A colour chosen while placing it (`tintedColor`: by brightness, alpha and near-black kept) is baked into the baseline, so resizes and turns keep it |
+| Baseline | The picture fitted within the panel width and one pixel less than its height, never enlarged. It is saved as a one-record entry, like an import's. The tint chosen when placing it is saved separately and applied before each resize and turn |
 | Size and place | A rung of the baseline's resize ladder, sampled with `RasterResampler` exactly as a resize to that rung would be (`PictureWidgetTest` compares the bytes), with its top-left where it was placed |
 | Never a background | Covering the whole panel both ways is refused; the baseline rule makes it impossible. With the exact-size rule above, turning or enlarging past the panel keeps it a widget |
 | Cost | `PictureWidget.addedBytes`: 40 + 12 + w × h × (2 or 3) + 4, equal to the container's growth (tested). Growth past the 4 MiB ceiling is refused by `rebuild` |
@@ -1482,6 +1492,16 @@ A **label** is a Value on reading 0 that names a dictionary word
 one on an always-on display, none an alignment target. Edit widget can replace one with
 its word drawn as text: the picture is added, then the label is removed to Removed, under
 one undo group.
+
+### Tinting saved pictures and sprites
+
+**Colour** redraws a Static or Sprite's shared artwork from its saved source at its current
+dimensions and angle. The tint uses pixel brightness and preserves transparency and near-black
+pixels. An indexed raster keeps its index plane and the tint applies to the palette. A clock
+already redrawn in another font uses the new tint as its glyph colour at the saved coverage.
+**Original colours** removes the tint and redraws from the saved source, which may already
+have a baked-in colour in older projects. Shared frames update together and matching styles
+follow the editor's scope. Artwork tints are saved with [project metadata](architecture.md#the-project-archive).
 
 ### Drawing the clock in another font
 

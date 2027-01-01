@@ -67,7 +67,8 @@ The canvas is reconstructed from the current container, not from the stock pictu
 - Value and Composite labels read the numbered font binding, localized dictionary,
   formatting program, colour, spacing and text alignment. The glyphs are in watch ROM,
   **not in the package**: `WidgetTextRasterizer` substitutes Android fonts at the
-  requested pixel size. Resizing the label box does not scale that font.
+  requested pixel size and draws simulated segments for LED Digital digits at 32 px.
+  Resizing the label box does not scale that font.
 - Vector arcs and rules use their stored geometry, thickness and colour. Image arcs
   and bars mask their native-size raster with the sampled progress geometry.
 - Reserved types 8/10/11/12/14/15 are inert, as on the firmware. Type 9's firmware-only
@@ -331,22 +332,27 @@ more than two are ever cached, and a file being written is never deleted;
 `:core:model`'s `VideoClip` plans which.
 
 Text is drawn by `AndroidTextSource` in `:core:data` and then is an added picture
-([format](bin-format.md#adding-a-picture)), schema 5 like any other: nothing records that
+([format](bin-format.md#adding-a-picture)), with the same provenance as any picture. Nothing records that
 it was text, and a picked font file is never stored.
+
+Schema 7 stores `SessionLineage.artworkTints`, keyed by the original artwork pool.
+Each entry carries the colour and original frame indices. `Session.pristineWidgets`
+combines the tint with any saved clock font before redrawing, resizing or turning the
+artwork. Removing the last tint returns to the schema required by the remaining edits.
 
 Schema 6 is any earlier schema plus `SessionLineage.artworkFonts`: a clock drawn in
 another font ([format](bin-format.md#drawing-the-clock-in-another-font)), keyed by artwork
 like a turn, holding each original frame's glyph coverage and colour. It is the artwork's
 original from then on, and `Session.pristineWidgets` lays it over the pristine entry, so an
 older build that dropped it would draw the vendor's digits back on the next resize. It is
-written exactly while a drawing is saved; Reset font and Reset drop it. Glyphs are drawn by
+written when a drawing is saved and there are no artwork tints. Reset font and Reset drop the drawing. Glyphs are drawn by
 `AndroidTextSource` in `:core:data`; the font file is never kept.
 
 Schema 5 is schema 3 or 4 plus an added picture: a `WidgetImportOrigin` whose `kind` is
 `PICTURE`, with an empty donor face and a baseline that is one Static placed on the panel.
-It is written exactly while one exists, for the same reason: a build that reads 4 would
-keep the widget, drop `kind` on its next save and call it an import from no face. Readers require schema 5 if and only if a picture origin is present
-(`StoredSessionState.isConsistent`), and refuse anything newer. Deleting the last picture
+Schema 5 is written when a picture exists and the project has neither a saved clock font
+nor artwork tints. Readers require a picture origin at schema 5 and allow it from
+schema 5 onward (`StoredSessionState.isConsistent`). Deleting the last picture
 drops a table that holds nothing else, returning the project to 3 or 4; Reset removes
 pictures with every import. The session state declares `lineage` second and the
 container last, so the projects list finds the style map before any import baseline
@@ -380,7 +386,7 @@ those names earlier, but neither behaviour is the containment mechanism.
 | Unopenable pristine container | Same validation/error funnel as package download |
 | Invalid/oversized edited container | Must remain deliverable under the 4 MiB limit |
 | Foreign entry paths | Schema 1: exact original list; schema 2: original paths in order plus bounded validated font additions; schema 3: declared ordered style survivors and validated shared-resource closure |
-| Missing/inconsistent provenance | Schema 2 requires donor origins; schema 3 also requires complete native identities and the original digest; schema 4 also requires saved artwork turns naming existing original artwork or imports; schema 5 requires a picture origin, a schema before 5 refuses one; schema 6 requires a clock font naming existing artwork with coverage the size of each frame, and any other schema refuses one |
+| Missing/inconsistent provenance | Schema 2 requires donor origins. Schema 3 also requires complete native identities and the original digest. Schema 4 requires a saved artwork turn, schema 5 a picture origin, schema 6 a clock font, and schema 7 artwork tints naming existing original frames. |
 
 Clamp manifest strings; an invalid selected-style name becomes no saved selection.
 After validation, creation uses the row/files cleanup contract above. Failed import

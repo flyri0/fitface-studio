@@ -242,13 +242,15 @@ data class WidgetRecord(
         return words.getOrNull(relative / 4)?.let { it to (relative % 4) * 8 }
     }
 
-    /** Which `font_N.bin` a text widget draws with, or null for a type that has none. */
-    val fontBindingIndex: Int?
+    internal val fontBindingField: Int?
         get() = when (widgetType) {
-            WIDGET_PAIR -> byteAt(0x28)
-            WIDGET_COMP -> byteAt(0x5E)
+            WIDGET_PAIR -> 0x28
+            WIDGET_COMP -> 0x5E
             else -> null
         }
+
+    /** Which `font_N.bin` a text widget draws with, or null for a type that has none. */
+    val fontBindingIndex: Int? get() = fontBindingField?.let(::byteAt)
 
     /**
      * Locale-dictionary items this record reads, as far as they can be known statically.

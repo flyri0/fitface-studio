@@ -25,6 +25,16 @@ data class WidgetImportEdit(
  * container cannot show are still wanted, by saved removals and kept import baselines.
  */
 data class FontSlots(val pristineCount: Int, val reserved: Set<Int> = emptySet()) {
+    /** Appended slots that neither a surviving text record nor an import baseline needs. */
+    internal fun orphanedSlot(target: Fit3Container, count: Int, replacing: Map<Int, Int> = emptyMap()): Int? {
+        val named = FaceResources.variantEntries(target).flatMap { entry ->
+            FaceRecordParser.scanWidgets(entry).mapNotNull { record ->
+                record.fontBindingIndex.takeUnless { record.globalIndex == replacing[entry.index] }
+            }
+        }.toSet() + reserved
+        return (pristineCount until count).firstOrNull { it !in named }
+    }
+
     companion object {
         /** Slots for a session: its pristine container and its imports. */
         fun of(original: Fit3Container, origins: WidgetImportOrigins?): FontSlots {
@@ -217,7 +227,7 @@ object WidgetImporter {
         val existing = bindings.indexOfFirst { rendersAlike(it.data, selected.data) }
         val index = when {
             existing >= 0 -> existing
-            else -> (slots?.let { orphanedSlot(target, bindings.size, it) }
+            else -> (slots?.orphanedSlot(target, bindings.size)
                 ?: bindings.size.takeIf { it < StyleHeader.MAX_FONT_BINDINGS })
                 ?.also { resources["font_$it.bin"] = selected.data.copyOf() }
                 ?: throw Fit3FormatException(
@@ -269,17 +279,6 @@ object WidgetImporter {
         a.size == FontBinding.SIZE && b.size == FontBinding.SIZE &&
             a.copyOfRange(0, FontBinding.LANGUAGE_SLOTS).contentEquals(b.copyOfRange(0, FontBinding.LANGUAGE_SLOTS)) &&
             a.copyOfRange(0x58, FontBinding.SIZE).contentEquals(b.copyOfRange(0x58, FontBinding.SIZE))
-
-    /**
-     * The lowest appended binding that no text record in any style or the always-on display
-     * names, and that no kept import still needs, or null.
-     */
-    private fun orphanedSlot(target: Fit3Container, count: Int, slots: FontSlots): Int? {
-        val named = FaceResources.variantEntries(target).flatMap { entry ->
-            FaceRecordParser.scanWidgets(entry).mapNotNull { it.fontBindingIndex }
-        }.toSet() + slots.reserved
-        return (slots.pristineCount until count).firstOrNull { it !in named }
-    }
 
     private fun dictionaries(container: Fit3Container) = FaceResources.dictionaries(container)
         .associate { entry ->

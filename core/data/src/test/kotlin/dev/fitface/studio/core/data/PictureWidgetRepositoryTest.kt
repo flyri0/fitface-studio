@@ -153,9 +153,9 @@ class PictureWidgetRepositoryTest {
         assertEquals("a picture as wide as the face is still a widget", WidgetPlacement.CANVAS, full.placement)
     }
 
-    /** The colour is part of the picture: drawn over what was there, and kept by a resize. */
+    /** The tint can be replaced or reset and follows the picture through resizing and reopening. */
     @Test fun aColouredPictureDrawsOnTopInItsColourAndKeepsItWhenResized() = runBlocking {
-        var s = repository.openPackage(face("00112"))
+        var s = repository.openPackage(face("00106"))
         s = add(s, png(300, 300, 0xFFFFFFFF.toInt(), clearQuarter = false), PictureSizePreset.LARGE, tint = red)
         fun centre(snapshot: EditorSnapshot): Int {
             val picture = snapshot.widgets.last()
@@ -166,7 +166,20 @@ class PictureWidgetRepositoryTest {
         val picture = s.widgets.last()
         s = repository.resizeWidget(s.selectedVariant.basename, picture.globalIndex, picture.type, picture.sequenceId,
             picture.x, picture.y, picture.originalWidth / 2, picture.originalHeight / 2, false)
-        assertEquals("the baseline was coloured, not just the first size", red, centre(s))
+        assertEquals("the tint survives a resize", red, centre(s))
+        assertTrue(s.widgets.last().canTintArtwork)
+        val blue = 0xFF0000FF.toInt()
+        s = repository.recolorWidget(s.selectedVariant.basename, picture.globalIndex, picture.type,
+            picture.sequenceId, picture.x, picture.y, blue, false)
+        assertEquals(blue, centre(s))
+        assertTrue(checkpoint(s.projectId).startsWith("{\"schema\":7,"))
+        repository = repository()
+        s = repository.openProject(s.projectId)
+        assertEquals(blue, s.widgets.last().artworkTint)
+        s = repository.resetWidgetColor(s.selectedVariant.basename, picture.globalIndex, picture.type,
+            picture.sequenceId, picture.x, picture.y, false)
+        assertEquals(0xFFFFFFFF.toInt(), centre(s))
+        assertTrue(checkpoint(s.projectId).startsWith("{\"schema\":5,"))
     }
 
     /** One colour rule on both pages: a background picked white and coloured blue is blue. */

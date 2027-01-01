@@ -847,9 +847,17 @@ data class WidgetGuide(
     /** The font its pictures were redrawn in, when they were. */
     val clockFont: ClockFontName? = null,
     val supportMessage: String,
+    /** Current numbered font binding of a Composite widget. */
+    val compositeFont: CompositeFont? = null,
+    val canTintArtwork: Boolean = false,
+    val artworkTint: Int? = null,
 ) {
     /** Whether the editor may offer to resize this widget at all. */
     val canResize: Boolean get() = resizeKind != WidgetResizeKind.NONE
+
+    val canChangeColor: Boolean get() = colorArgb != null || canTintArtwork
+    val selectedColor: Int? get() = if (canTintArtwork) artworkTint else colorArgb
+    val originalColor: Int? get() = if (canTintArtwork) null else originalColorArgb ?: colorArgb
 }
 
 /**
@@ -947,6 +955,7 @@ enum class EditKind {
 
     /** The clock's pictures redrawn in another font, or back in their own. */
     CLOCK_FONT,
+    COMPOSITE_FONT,
 }
 
 data class EditorSnapshot(
@@ -1615,6 +1624,10 @@ interface WatchFaceRepository {
         /** Edits sharing a group in a row are one undo step: a set turned together. */
         group: Long? = null): EditorSnapshot =
         throw UnsupportedOperationException("Widget rotation is unavailable")
+
+    suspend fun setCompositeFont(styleName: String, globalIndex: Int, sequenceId: Int,
+        x: Int, y: Int, font: CompositeFont, applyToAllStyles: Boolean): EditorSnapshot =
+        throw UnsupportedOperationException("Composite font editing is unavailable")
 
     suspend fun resizeBackground(width: Int, height: Int): EditorSnapshot
 

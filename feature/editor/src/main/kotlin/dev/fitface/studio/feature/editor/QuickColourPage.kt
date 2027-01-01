@@ -180,21 +180,22 @@ internal fun QuickColourPage(
     onColour: (Int?, Long) -> Unit,
     onInspect: () -> Unit,
 ) {
-    val current = widget.colorArgb
-    val original = widget.originalColorArgb ?: current
+    val current = widget.selectedColor
+    val original = widget.originalColor
+    val colour = current?.let(::colorHex) ?: stringResource(R.string.editor_image_colour_original)
     QuickColourPanel(
         key = widget.globalIndex,
         title = title,
         facts = when {
-            current == null -> stringResource(R.string.editor_quick_colour_unavailable)
-            scope == null -> colorHex(current)
-            else -> stringResource(R.string.editor_quick_colour_facts, colorHex(current), scope)
+            !widget.canChangeColor -> stringResource(R.string.editor_quick_colour_unavailable)
+            scope == null -> colour
+            else -> stringResource(R.string.editor_quick_colour_facts, colour, scope)
         },
         current = current,
         seed = current,
         original = original,
-        atOriginal = current != null && current == original,
-        enabled = current != null,
+        atOriginal = widget.canChangeColor && current == original,
+        enabled = widget.canChangeColor,
         isWorking = isWorking,
         active = active,
         onColour = onColour,
@@ -217,15 +218,17 @@ internal fun QuickSetColourPage(
     active: Boolean,
     onColour: (Int?, Long) -> Unit,
 ) {
-    val colourable = picks.filter { it.colorArgb != null }
-    val current = colourable.map { it.colorArgb }.distinct().singleOrNull()
-    val originals = colourable.map { it.originalColorArgb ?: it.colorArgb }.distinct()
+    val colourable = picks.filter { it.canChangeColor }
+    val current = colourable.map { it.selectedColor }.distinct().singleOrNull()
+    val originals = colourable.map { it.originalColor }.distinct()
+    val atOriginal = colourable.isNotEmpty() && colourable.all { it.selectedColor == it.originalColor }
     val facts = when {
         colourable.isEmpty() -> stringResource(R.string.editor_quick_colour_set_unavailable)
         // The scope before the count: on a narrow line it is the count that is cut, not the
         // styles a choice reaches.
         else -> listOfNotNull(
-            current?.let(::colorHex) ?: stringResource(R.string.editor_quick_colour_set_mixed),
+            current?.let(::colorHex) ?: stringResource(if (atOriginal) R.string.editor_image_colour_original
+                else R.string.editor_quick_colour_set_mixed),
             scope,
             stringResource(R.string.editor_quick_colour_set_some, colourable.size, picks.size)
                 .takeIf { colourable.size < picks.size },
@@ -236,11 +239,10 @@ internal fun QuickSetColourPage(
         title = title,
         facts = facts,
         current = current,
-        seed = current ?: colourable.firstOrNull()?.colorArgb,
+        seed = current ?: colourable.firstNotNullOfOrNull { it.selectedColor },
         // A ring in the colour they shipped with when they share one.
         original = originals.singleOrNull() ?: originals.firstOrNull(),
-        atOriginal = colourable.isNotEmpty() &&
-            colourable.all { it.colorArgb == (it.originalColorArgb ?: it.colorArgb) },
+        atOriginal = atOriginal,
         enabled = colourable.isNotEmpty(),
         isWorking = isWorking,
         active = active,
@@ -285,10 +287,10 @@ private fun QuickColourPanel(
     // Follows the saved colour whenever nothing is being chosen: after a save lands, an undo,
     // or Edit widget. Not while a save runs, or a queued drag would flick back and forth.
     LaunchedEffect(key, seed, isWorking) {
-        if (!isWorking && !dragging && seed != null) {
+        if (!isWorking && !dragging) {
             shown = seed
-            if (!hexEdited) hex = colorHex(seed)
-            hsv = followHue(hsvOf(seed), hsv)
+            if (!hexEdited) hex = seed?.let(::colorHex).orEmpty()
+            hsv = followHue(hsvOf(seed ?: White), hsv)
         }
     }
     fun choose(colour: Int?) {

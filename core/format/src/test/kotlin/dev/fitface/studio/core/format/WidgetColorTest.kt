@@ -1,5 +1,6 @@
 package dev.fitface.studio.core.format
 
+import dev.fitface.studio.core.model.CompositeFont
 import java.nio.file.Files
 import java.nio.file.Path
 import org.junit.Assert.*
@@ -80,6 +81,29 @@ class WidgetColorTest {
 
     private fun recolor(c: Fit3Container, color: Int, names: List<String> = listOf(style)) = first(c).let {
         FaceEditor.recolorWidgetAcrossStyles(c, names, it.globalIndex, it.widgetType, it.sequenceId, it.x, it.y, color)
+    }
+
+    @Test fun aCompositeFontReusesSlotsAndKeepsItsSharedOriginalAndAod() {
+        val base = container(comp(), pair(index = 1).apply { this[0x28] = 0 })
+        val binding = ByteArray(FontBinding.SIZE).apply { putU32(0x58, 24) }
+        val original = StructuralEditor.rebuild(base, emptyMap(), mapOf("font_0.bin" to binding)).container
+        val slots = FontSlots.of(original, null)
+        val targets = linkedMapOf(style to 0, "style1.bin" to 0, "aod.bin" to 0)
+        val edited = requireNotNull(CompositeFontEditor.setFont(original, targets, 0, 20, 40,
+            CompositeFont(15, 32), slots)).container
+        assertArrayEquals(binding, edited.entryByBasename("font_0.bin").data)
+        assertEquals(1, first(edited).fontBindingIndex)
+        assertEquals(1, first(edited, "style1.bin").fontBindingIndex)
+        assertEquals(0, first(edited, "aod.bin").fontBindingIndex)
+        assertEquals(0, FaceRecordParser.scanWidgets(edited.entryByBasename(style)).last().fontBindingIndex)
+        assertTrue(FaceResources.variantEntries(edited).all { StyleHeader.parse(it).fontBindingCount == 2 })
+        val next = requireNotNull(CompositeFontEditor.setFont(edited, targets, 0, 20, 40,
+            CompositeFont(2, 24), slots)).container
+        assertEquals(edited.fileSize, next.fileSize)
+        assertEquals(2, FontBinding.parse(next.entryByBasename("font_1.bin")).family)
+        assertThrows(Fit3FormatException::class.java) {
+            CompositeFontEditor.setFont(next, targets, 0, 20, 40, CompositeFont(15, 24), slots)
+        }
     }
 
     private fun changedFields(before: Fit3Container, after: Fit3Container, name: String = style): Set<Int> {

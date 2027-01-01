@@ -33,6 +33,16 @@ class ResourceCanvasCorpusTest {
             largerBox.argb.count { it != 0 })
     }
 
+    @Test fun ledDigitalAtItsFirmwareSizeUsesSegmentedDigits() {
+        val selectors = ByteArray(72).also { it[1] = 15 }
+        val lcd = WidgetText("18:08", FontBinding(selectors, "time", 32), 0xFFFFFF00.toInt(), alignment = 2)
+        val segmented = WidgetTextRasterizer.render(lcd, 128, 48)
+        val regular = WidgetTextRasterizer.render(lcd.copy(font = FontBinding(ByteArray(72), "time", 32)), 128, 48)
+        assertFalse(segmented.argb.contentEquals(regular.argb))
+        assertTrue(segmented.argb.any { it == lcd.color })
+        assertTrue(segmented.argb.filterIndexed { index, _ -> index % segmented.width < 16 }.all { it == 0 })
+    }
+
     /**
      * Turned text is the straight label turned, with no box behind it: the firmware's rotated
      * Comp canvas is RGB565 + alpha cleared to opacity 0, so only the glyphs cover the face.

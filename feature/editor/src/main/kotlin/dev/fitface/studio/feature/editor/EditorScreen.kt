@@ -149,6 +149,7 @@ import dev.fitface.studio.core.model.WATCH_CONTAINER_BYTE_CEILING
 import dev.fitface.studio.core.model.WidgetAnimation
 import dev.fitface.studio.core.model.WidgetCategory
 import dev.fitface.studio.core.model.WidgetGuide
+import dev.fitface.studio.core.model.CompositeFont
 import dev.fitface.studio.core.model.WidgetImageLayer
 import dev.fitface.studio.core.model.WidgetLayerComposer
 import dev.fitface.studio.core.model.WidgetPlacement
@@ -363,6 +364,7 @@ fun EditorRoute(
         onStylesDeleted = viewModel::acceptStyleDeletion,
         onResizeWidget = viewModel::resizeSelectedWidget,
         onWidgetColor = viewModel::setSelectedWidgetColor,
+        onCompositeFont = viewModel::setSelectedCompositeFont,
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
         onSyncThumbnail = viewModel::refreshThumbnail,
@@ -515,6 +517,7 @@ private fun EditorScreen(
     onStylesDeleted: (EditorSnapshot) -> Unit,
     onResizeWidget: (Boolean) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
+    onCompositeFont: (CompositeFont) -> Unit,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onSyncThumbnail: () -> Unit,
@@ -709,6 +712,7 @@ private fun EditorScreen(
                         onDeleteStyle = { deletingStyle = it },
                         onResizeWidget = onResizeWidget,
                         onWidgetColor = onWidgetColor,
+                        onCompositeFont = onCompositeFont,
                         onRotateWidget = onRotateWidget,
                         onArrangeWidget = onArrangeWidget,
                         onSyncThumbnail = onSyncThumbnail,
@@ -1265,6 +1269,7 @@ private fun EditorPageContent(
     onDeleteStyle: (String) -> Unit,
     onResizeWidget: (Boolean) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
+    onCompositeFont: (CompositeFont) -> Unit,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onSyncThumbnail: () -> Unit,
@@ -1342,6 +1347,7 @@ private fun EditorPageContent(
         EditorPage.Inspector -> InspectorWorkspace(
             state, snapshot, selected, onNudgeWidget, onPlaceWidget, selection.onBeginNudge, onApplyAll, onRemoveWidget,
             onDuplicateWidget, onResizeWidget, { onWidgetColor(it, null) }, onRotateWidget, onArrangeWidget,
+            onCompositeFont = onCompositeFont,
             onDrawLabel = { pictures.onDrawLabel(); onNavigate(EditorPage.Widgets) },
             clock = ClockFontActions(
                 onOpen = { pictures.clock.onOpen(); onNavigate(EditorPage.Widgets) },
@@ -1655,6 +1661,7 @@ internal fun editKindLabel(kind: EditKind): String = stringResource(
         EditKind.MOVING_PICTURE -> R.string.editor_edit_kind_moving_picture
         EditKind.TEXT_PICTURE -> R.string.editor_edit_kind_text_picture
         EditKind.CLOCK_FONT -> R.string.editor_edit_kind_clock_font
+        EditKind.COMPOSITE_FONT -> R.string.editor_composite_font
     },
 )
 
@@ -2941,6 +2948,7 @@ private fun InspectorWorkspace(
     onColor: (Int?) -> Unit,
     onRotate: (Int) -> Unit,
     onArrange: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
+    onCompositeFont: (CompositeFont) -> Unit,
     /** Draw the selected label in another font, on the Widgets page; see [EditorViewModel.startTextFromLabel]. */
     onDrawLabel: () -> Unit,
     /** The Font section of a clock digit; its [ClockFontActions.onOpen] goes to the Widgets page. */
@@ -3042,6 +3050,10 @@ private fun InspectorWorkspace(
         WidgetSizeControls(widget, enabled = true, onResize)
         RotationControls(widget, !state.isWorking, onRotate)
         ColorControls(widget, !state.isWorking, onColor)
+        widget.compositeFont?.let { font ->
+            CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
+                !state.isWorking, onCompositeFont)
+        }
         widget.label?.let { label -> LabelFontControls(label, !state.isWorking && state.pendingPicture == null, onDrawLabel) }
         widget.clockPart?.let { part ->
             ClockFontInspectorControls(part, widget.clockFont,

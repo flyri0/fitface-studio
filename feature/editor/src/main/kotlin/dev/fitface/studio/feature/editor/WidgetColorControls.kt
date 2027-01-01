@@ -75,8 +75,9 @@ internal fun ColorControls(
     enabled: Boolean,
     onColor: (Int?) -> Unit,
 ) {
-    val current = widget.colorArgb ?: return
-    val original = widget.originalColorArgb ?: current
+    if (!widget.canChangeColor) return
+    val current = widget.selectedColor
+    val original = widget.originalColor
     ColourPicker(
         selected = current,
         original = current == original,
@@ -84,15 +85,21 @@ internal fun ColorControls(
         commits = true,
         onColour = onColor,
         stateKey = widget.globalIndex,
-        info = { InfoText(stringResource(R.string.editor_color_watch_depth)) },
+        info = {
+            InfoText(stringResource(if (widget.canTintArtwork) R.string.editor_artwork_tint_info
+                else R.string.editor_color_watch_depth))
+        },
         details = {
             Text(
-                if (current == original) {
-                    colorHex(current)
-                } else {
-                    stringResource(R.string.editor_color_changed, colorHex(current), colorHex(original))
+                when {
+                    current == null -> stringResource(R.string.editor_image_colour_original)
+                    original == null || current == original -> colorHex(current)
+                    else -> stringResource(R.string.editor_color_changed, colorHex(current), colorHex(original))
                 },
             )
+            if (widget.canTintArtwork && widget.sharedArtworkWidgets > 0) {
+                Text(stringResource(R.string.editor_artwork_tint_shared))
+            }
         },
     )
 }

@@ -106,6 +106,21 @@ class ClockFontRepositoryTest {
         }
     }
 
+    @Test fun aRedrawnClockSpriteCanBeRetintedWithoutRedrawingItsFont() = runBlocking {
+        var s = repository.openPackage(face("00106"))
+        s = apply(s, ClockFontRequest(TextFont.Phone(PhoneFont.SERIF), setOf(ClockPart.TIME)))
+        val before = bytes()
+        val digit = s.widgets.first { it.type == 3 && it.clockPart == ClockPart.TIME }
+        val style = s.selectedVariant.basename
+        assertTrue(digit.canTintArtwork)
+        s = repository.recolorWidget(style, digit.globalIndex, digit.type, digit.sequenceId,
+            digit.x, digit.y, 0xFFFF00FF.toInt(), false)
+        assertEquals(ClockFontName(PhoneFont.SERIF), s.widgets.single { it.globalIndex == digit.globalIndex }.clockFont)
+        assertFalse(before.contentEquals(bytes()))
+        repository.resetWidgetColor(style, digit.globalIndex, digit.type, digit.sequenceId, digit.x, digit.y, false)
+        assertArrayEquals(before, bytes())
+    }
+
     @Test fun theClockIsDrawnInAPhoneFontKeptByAReopenAResizeAndUndoneInOneStep() = runBlocking {
         var s = repository.openPackage(face("00106"))
         val pristine = bytes()

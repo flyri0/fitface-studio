@@ -81,11 +81,15 @@ class WidgetTextResources(entries: List<ContainerEntry>, private val locale: Str
         return text(entry, record)?.takeIf { it.text.isNotBlank() }
     }
 
-    fun text(entry: ContainerEntry, record: WidgetRecord): WidgetText? {
+    fun binding(record: WidgetRecord): FontBinding? {
         val binding = record.fontBindingIndex ?: return null
-        val bindingFont = fonts.getOrPut(binding) {
+        return fonts.getOrPut(binding) {
             byName["font_$binding.bin"]?.let { runCatching { FontBinding.parse(it) }.getOrNull() }
-        } ?: return null
+        }
+    }
+
+    fun text(entry: ContainerEntry, record: WidgetRecord): WidgetText? {
+        val bindingFont = binding(record) ?: return null
         val language = when (locale) {
             "cn0" -> 0; "cn2" -> 3; "fr" -> 22; "ko" -> 28
             "pt_rPT" -> 46; "ja" -> 47; "it" -> 65; else -> 1
