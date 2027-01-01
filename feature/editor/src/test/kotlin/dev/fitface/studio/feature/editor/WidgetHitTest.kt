@@ -4,6 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.RotationBounds
 import dev.fitface.studio.core.model.WidgetGuide
+import dev.fitface.studio.core.model.WidgetCategory
+import dev.fitface.studio.core.model.WidgetImageLayer
+import dev.fitface.studio.core.model.PreviewFrame
 import dev.fitface.studio.core.model.WidgetResizeKind
 import dev.fitface.studio.core.model.WidgetResizeStepPercent
 import dev.fitface.studio.core.model.WidgetRotationKind
@@ -18,6 +21,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetHitTest {
+    @Test fun theRotatedHandCanBePickedOnItsSampledPixels() {
+        val hand = guide(5, 100, 105, 4, 20).copy(type = 2, category = WidgetCategory.HAND,
+            sampledBounds = RotationBounds(-5, 6, 9, 9))
+        val pixels = IntArray(81).also { it[10] = 0xFFFFFFFF.toInt() }
+        val layer = WidgetImageLayer(5, PreviewFrame(9, 9, pixels), offsetX = -5, offsetY = 6)
+        assertEquals(5, hitWidget(listOf(hand), Offset(96f, 112f), 256, 402, 256, 402, layers = listOf(layer))?.globalIndex)
+        assertNull(hitWidget(listOf(hand), Offset(102f, 118f), 256, 402, 256, 402, layers = listOf(layer)))
+    }
+
+    @Test fun dragSnapPrefersAReferenceAndUsesTheGridWhenNoReferenceIsClose() {
+        val settings = CanvasAlignment(grid = true, snap = true, guides = true)
+        assertEquals(AlignedAxis(21f, 35f), alignDragAxis(19f, 14, listOf(35 to 20), settings))
+        assertEquals(AlignedAxis(24f, 24f), alignDragAxis(22f, 14, listOf(90 to 20), settings))
+        assertEquals(AlignedAxis(20.6f, 35f), alignDragAxis(20.6f, 14, listOf(35 to 20), settings.copy(snap = false)))
+    }
     @Test fun rotatedCornersAreSelectableAndMovementClampsTheirVisualBounds() {
         val rotated = guide(3, 50, 60, 80, 30).copy(type = 13, rotationTenths = 900,
             rotationKind = WidgetRotationKind.TEXT)

@@ -46,6 +46,7 @@ import dev.fitface.studio.core.model.UserMessage
 import dev.fitface.studio.core.model.VariantKind
 import dev.fitface.studio.core.model.WatchFaceException
 import dev.fitface.studio.core.model.WidgetGuide
+import dev.fitface.studio.core.model.HandSweep
 import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.SpriteFrame
 import dev.fitface.studio.core.model.SpriteFrameTarget
@@ -2257,6 +2258,30 @@ class EditorViewModel @Inject constructor(
         operate {
             repository.setWidgetFont(snapshot.selectedVariant.basename, widget.globalIndex, widget.type,
                 widget.sequenceId, widget.x, widget.y, font, current.applyWidgetEditsToAllStyles)
+        }
+    }
+
+    fun setSelectedHandSweep(sweep: HandSweep) {
+        val current = mutableState.value
+        if (current.isWorking) return
+        val snapshot = current.snapshot ?: return
+        val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
+        if (!sweep.isSupported || widget.handSweep == null) return
+        operate {
+            repository.setHandSweep(snapshot.selectedVariant.basename, widget.globalIndex, widget.sequenceId,
+                widget.x, widget.y, sweep, current.applyWidgetEditsToAllStyles)
+        }
+    }
+
+    fun blinkSelectedImage(periodMs: Int) {
+        val current = mutableState.value
+        if (current.isWorking) return
+        val snapshot = current.snapshot ?: return
+        val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
+        if (widget.category != dev.fitface.studio.core.model.WidgetCategory.IMAGE || snapshot.isAodSelected) return
+        operate {
+            repository.blinkImage(snapshot.selectedVariant.basename, widget.globalIndex, widget.sequenceId,
+                widget.x, widget.y, periodMs)
         }
     }
 

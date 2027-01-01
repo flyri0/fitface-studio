@@ -14,12 +14,14 @@ import dev.fitface.studio.core.model.DiagnosticsLog
 import dev.fitface.studio.core.model.EditKind
 import dev.fitface.studio.core.model.EditorSnapshot
 import dev.fitface.studio.core.model.FacePackage
+import dev.fitface.studio.core.model.HandSweep
 import dev.fitface.studio.core.model.PictureSizePreset
 import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
 import dev.fitface.studio.core.model.pictureAddedBytes
 import dev.fitface.studio.core.model.WidgetPlacement
+import dev.fitface.studio.core.model.WidgetCategory
 import dev.fitface.studio.core.model.widgetSizeAt
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
@@ -177,6 +179,46 @@ class PictureWidgetRepositoryTest {
         val frame = repository.spriteFrames(target).first()
         assertEquals(sprite.originalWidth to sprite.originalHeight, frame.originalWidth to frame.originalHeight)
         assertEquals(size.width to size.height, frame.preview.width to frame.preview.height)
+    }
+
+    @Test fun aWorldTimeColonBlinksInPlaceAndUndoRestoresItsStillImage() = runBlocking {
+        val archive = root.resolve("SM-R390_00011_World-Time.zip")
+        assumeTrue("needs the legacy World Time archive", Files.isRegularFile(archive))
+        val imported = repository.importProject(Uri.fromFile(archive.toFile()).toString())
+        val snapshot = repository.openProject(imported.id)
+        val colon = snapshot.widgets.single { it.category == WidgetCategory.IMAGE &&
+            it.width == 20 && it.height == 70 && it.placement == WidgetPlacement.CANVAS }
+        val variant = snapshot.selectedVariant.basename
+        val updated = repository.blinkImage(variant, colon.globalIndex, colon.sequenceId, colon.x, colon.y, 500)
+        val animation = updated.widgetAnimations.single { it.globalIndex == colon.globalIndex }
+        assertEquals(500, animation.periodMs)
+        assertEquals(2, animation.frames.size)
+        assertTrue(animation.frames.last().argb.all { it ushr 24 == 0 })
+        val moved = updated.widgets.single { it.globalIndex == colon.globalIndex }
+        assertEquals(colon.drawLeft to colon.drawTop, moved.drawLeft to moved.drawTop)
+        val undone = repository.undo()
+        assertEquals(WidgetCategory.IMAGE, undone.widgets.single { it.globalIndex == colon.globalIndex }.category)
+    }
+
+    @Test fun renderedMinuteHandIsSelectableAndKeepsItsReadingThroughSweepAndTintEdits() = runBlocking {
+        val snapshot = repository.openPackage(face("00046"))
+        val hand = snapshot.canvasWidgets.single { it.category == WidgetCategory.HAND && it.sequenceId == 9 }
+        assertEquals(listOf(9), hand.readingSources)
+        assertEquals("minute", hand.sourceLabel)
+        assertTrue(hand.sampledBounds != null)
+        assertTrue(hand.canResize)
+        assertTrue(hand.canTintArtwork)
+        val variant = snapshot.selectedVariant.basename
+        val swept = repository.setHandSweep(variant, hand.globalIndex, hand.sequenceId, hand.x, hand.y,
+            HandSweep(-90, 270), false)
+        val moved = swept.canvasWidgets.single { it.globalIndex == hand.globalIndex }
+        assertEquals(HandSweep(-90, 270), moved.handSweep)
+        assertEquals(hand.readingSources, moved.readingSources)
+        assertEquals(hand.drawLeft to hand.drawTop, moved.drawLeft to moved.drawTop)
+        assertTrue(moved.sampledBounds != hand.sampledBounds)
+        val colored = repository.recolorWidget(variant, moved.globalIndex, moved.type, moved.sequenceId,
+            moved.x, moved.y, red, false)
+        assertEquals(red, colored.widgets.single { it.globalIndex == moved.globalIndex }.artworkTint)
     }
 
     @Test fun aPictureArrivesWhereItWasPlacedAndCostsWhatWasShown() = runBlocking {

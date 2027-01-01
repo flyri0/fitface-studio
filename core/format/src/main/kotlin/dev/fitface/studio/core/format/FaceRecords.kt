@@ -281,7 +281,8 @@ data class WidgetRecord(
     /** The live reading each enabled part of a Composite follows. */
     val compositePartSources: List<Int>
         get() = if (widgetType == WIDGET_COMP) {
-            COMP_PART_OFFSETS.mapNotNull { u16At(it)?.takeIf { source -> source != DISABLED_INDEX } }
+            COMP_PART_OFFSETS.filter { u16At(it + 6) != DISABLED_INDEX }
+                .mapNotNull { u16At(it)?.takeIf { source -> source != DISABLED_INDEX } }
         } else {
             emptyList()
         }
@@ -549,12 +550,11 @@ object FaceRecordParser {
      * Static's registered-but-never-updated source and a Composite's unused common word
      * are not dressed up as a live value the widget shows.
      */
-    private fun sourceLabelOf(record: WidgetRecord): String? =
-        if (WidgetSchema.spec(record.widgetType).followsCommonSource) {
-            DataSourceLabels.labelOrNull(record.sourceId)
-        } else {
-            null
-        }
+    private fun readingSources(record: WidgetRecord): List<Int> = when {
+        record.widgetType == WIDGET_COMP -> record.compositePartSources.filter { it != 0 }.distinct()
+        WidgetSchema.spec(record.widgetType).followsCommonSource -> listOf(record.sourceId)
+        else -> emptyList()
+    }
 
     private fun spriteFrameCount(record: WidgetRecord): Int =
         if (record.widgetType == WIDGET_SPRITE) record.frameCount ?: 0 else 0
@@ -991,6 +991,7 @@ object FaceRecordParser {
                 referencedImages.any { image -> image.recordOffset == background.recordOffset }
             val extent = extents.getValue(it.ordinal)
             val place = placements.getValue(it.ordinal)
+            val sources = readingSources(it)
             val visualWidth = extent.width
             val visualHeight = extent.height
             val drawOffsetX = extent.offsetX
@@ -1101,8 +1102,15 @@ object FaceRecordParser {
                 mustStayOnFaceX = it.widgetType == WIDGET_BADGE && it.isUprightRule,
                 mustStayOnFaceY = it.widgetType == WIDGET_BADGE && (it.isFlatRule || it.isUprightRule),
                 category = WidgetCategory.forWidgetType(it.widgetType),
-                sourceLabel = sourceLabelOf(it),
-                followsReading = WidgetSchema.spec(it.widgetType).followsCommonSource,
+                sourceLabel = sources.takeIf { ids -> ids.isNotEmpty() }
+                    ?.joinToString(" · ", transform = DataSourceLabels::label),
+                readingSources = sources,
+                followsReading = sources.isNotEmpty(),
+                handSweep = if (it.widgetType == WIDGET_HAND) {
+                    dev.fitface.studio.core.model.HandSweep(
+                        entry.data.i16(it.recordOffset + 0x24), entry.data.i16(it.recordOffset + 0x26),
+                    )
+                } else null,
                 frameCount = spriteFrameCount(it).takeIf { count ->
                     it.widgetType == WIDGET_SPRITE && count > 0
                 },
@@ -1122,7 +1130,7 @@ object FaceRecordParser {
                     // widget with no outline, in the banner above them, so a paragraph was
                     // the same paragraph twice on one screen.
                     it.widgetType == WIDGET_HAND ->
-                        "This hand rotates, so use the arrows to move it." +
+                        "The hand follows the selected watch reading." +
                             (if (resizeKind == WidgetResizeKind.RASTER) {
                                 " Resizing scales its artwork and pivot together."
                             } else "") +

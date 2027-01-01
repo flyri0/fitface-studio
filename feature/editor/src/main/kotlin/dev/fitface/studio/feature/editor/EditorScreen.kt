@@ -371,6 +371,7 @@ fun EditorRoute(
         onWidgetColor = viewModel::setSelectedWidgetColor,
         onWidgetFont = viewModel::setSelectedWidgetFont,
         onSpriteFrames = viewModel::openSelectedSpriteFrames,
+        motion = WidgetMotionActions(viewModel::setSelectedHandSweep, viewModel::blinkSelectedImage),
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
         onSyncThumbnail = viewModel::refreshThumbnail,
@@ -525,6 +526,7 @@ private fun EditorScreen(
     onWidgetColor: (Int?, Long?) -> Unit,
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
+    motion: WidgetMotionActions,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onSyncThumbnail: () -> Unit,
@@ -721,6 +723,7 @@ private fun EditorScreen(
                         onWidgetColor = onWidgetColor,
                         onWidgetFont = onWidgetFont,
                         onSpriteFrames = onSpriteFrames,
+                        motion = motion,
                         onRotateWidget = onRotateWidget,
                         onArrangeWidget = onArrangeWidget,
                         onSyncThumbnail = onSyncThumbnail,
@@ -1279,6 +1282,7 @@ private fun EditorPageContent(
     onWidgetColor: (Int?, Long?) -> Unit,
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
+    motion: WidgetMotionActions,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onSyncThumbnail: () -> Unit,
@@ -1320,6 +1324,9 @@ private fun EditorPageContent(
     val onClockFont = {
         if (state.pendingClockFont != null) onNavigate(EditorPage.Widgets) else pictures.clock.onOpen()
     }
+    var canvasGrid by rememberSaveable { mutableStateOf(false) }
+    var canvasSnap by rememberSaveable { mutableStateOf(false) }
+    var canvasGuides by rememberSaveable { mutableStateOf(true) }
     when (page) {
         EditorPage.Canvas -> CanvasWorkspace(
             state, snapshot, selected, onWidget, onMoveWidget, onNudgeWidget, onTransformImage,
@@ -1329,6 +1336,9 @@ private fun EditorPageContent(
             onDuplicateWidget, onRemoveWidget,
             { onNavigate(EditorPage.Widgets) }, { onNavigate(EditorPage.Inspector) },
             selection, onUndo, onRedo, modifier,
+            onPlaceWidget = onPlaceWidget,
+            alignment = CanvasAlignment(canvasGrid, canvasSnap, canvasGuides),
+            onAlignment = { canvasGrid = it.grid; canvasSnap = it.snap; canvasGuides = it.guides },
         )
         EditorPage.Widgets -> WidgetsWorkspace(
             snapshot = snapshot,
@@ -1359,6 +1369,7 @@ private fun EditorPageContent(
             onDuplicateWidget, onResizeWidget, { onWidgetColor(it, null) }, onRotateWidget, onArrangeWidget,
             onWidgetFont = onWidgetFont,
             onSpriteFrames = onSpriteFrames,
+            motion = motion,
             onDrawLabel = { pictures.onDrawLabel(); onNavigate(EditorPage.Widgets) },
             clock = ClockFontActions(
                 onOpen = { pictures.clock.onOpen(); onNavigate(EditorPage.Widgets) },
@@ -1441,7 +1452,15 @@ private fun CanvasWorkspace(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlaceWidget: (Int, Int, Int) -> Unit,
+    alignment: CanvasAlignment,
+    onAlignment: (CanvasAlignment) -> Unit,
 ) {
+    var showAlignment by rememberSaveable { mutableStateOf(false) }
+    if (showAlignment) {
+        CanvasAlignmentDialog(alignment, onAlignment, AlignmentBox(0, 0, snapshot.preview.width, snapshot.preview.height),
+            selected, snapshot.canvasWidgets, onPlaceWidget, { showAlignment = false })
+    }
     val picks = state.multiSelection.mapNotNull { index ->
         snapshot.widgets.firstOrNull { it.globalIndex == index }
     }
@@ -1456,7 +1475,7 @@ private fun CanvasWorkspace(
         val face: @Composable (Modifier) -> Unit = { faceModifier ->
             CanvasFace(
                 state, snapshot, selected, onWidget, onMoveWidget, onTransformImage,
-                selection.onBegin, faceModifier,
+                selection.onBegin, alignment, { showAlignment = true }, faceModifier,
             )
         }
         val actions: @Composable (WidgetGuide) -> Unit = { widget ->
@@ -1577,6 +1596,8 @@ private fun CanvasFace(
     onMoveWidget: (Int, Int, Int) -> Unit,
     onTransformImage: (Float, Float, Float) -> Unit,
     onHoldWidget: (Int) -> Unit,
+    alignment: CanvasAlignment,
+    onOpenAlignment: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Playing is the face as the watch shows it; Pause shows it at rest, on the first frame
@@ -1588,8 +1609,7 @@ private fun CanvasFace(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val canvasWidth = fittedCanvasWidth(snapshot, CanvasMaxWidth,
-            reserved = if (animated) CanvasPlayToggleHeight else 0.dp)
+        val canvasWidth = fittedCanvasWidth(snapshot, CanvasMaxWidth, reserved = CanvasPlayToggleHeight)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             DirectWatchCanvas(
                 snapshot = snapshot,
@@ -1607,13 +1627,19 @@ private fun CanvasFace(
                 pendingSetMove = state.pendingSetMove,
                 onHoldWidget = onHoldWidget,
                 playAnimations = playing,
+                alignment = alignment,
             )
-            if (animated) {
-                TextButton(onClick = { playing = !playing }, modifier = Modifier.height(CanvasPlayToggleHeight)) {
-                    Text(
-                        stringResource(if (playing) R.string.editor_canvas_pause else R.string.editor_canvas_play),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+            Row(Modifier.height(CanvasPlayToggleHeight), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onOpenAlignment) {
+                    Text(stringResource(R.string.editor_canvas_alignment), style = MaterialTheme.typography.labelMedium)
+                }
+                if (animated) {
+                    TextButton(onClick = { playing = !playing }) {
+                        Text(
+                            stringResource(if (playing) R.string.editor_canvas_pause else R.string.editor_canvas_play),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         }
@@ -1682,6 +1708,8 @@ internal fun editKindLabel(kind: EditKind): String = stringResource(
         EditKind.CLOCK_FONT -> R.string.editor_edit_kind_clock_font
         EditKind.WIDGET_FONT -> R.string.editor_widget_font
         EditKind.SPRITE_FRAME -> R.string.editor_edit_kind_sprite_frame
+        EditKind.HAND_SWEEP -> R.string.editor_edit_kind_hand_sweep
+        EditKind.IMAGE_BLINK -> R.string.editor_edit_kind_image_blink
     },
 )
 
@@ -2960,7 +2988,7 @@ private fun WidgetThumbnail(
  * rather than given an invented name.
  */
 @Composable
-private fun WidgetGuide.readingLabel(): String = when (val reading = sourceLabel) {
+internal fun WidgetGuide.readingLabel(): String = when (val reading = sourceLabel) {
     // A label's reading is the constant zero; what it shows is its word.
     is String -> label?.let { stringResource(R.string.editor_widget_label, it.text) } ?: reading
     else -> if (followsReading) {
@@ -2993,6 +3021,7 @@ private fun InspectorWorkspace(
     onDrawLabel: () -> Unit,
     /** The Font section of a clock digit; its [ClockFontActions.onOpen] goes to the Widgets page. */
     clock: ClockFontActions,
+    motion: WidgetMotionActions,
     modifier: Modifier = Modifier,
 ) {
     if (widget == null) {
@@ -3045,6 +3074,20 @@ private fun InspectorWorkspace(
         // property worth naming. They were warning banners and a Record card; none of them is
         // a fault, and the reasons are there for whoever asks.
         WidgetFactTags(widget)
+        Text(when {
+            widget.readingSources.isNotEmpty() -> stringResource(R.string.editor_reading_source,
+                widget.readingSources.joinToString(", ") {
+                    dev.fitface.studio.core.model.DataSourceLabels.labelOrNull(it)
+                        ?.let { label -> "$label ($it)" } ?: dev.fitface.studio.core.model.DataSourceLabels.label(it)
+                })
+            widget.category == WidgetCategory.ANIMATION -> stringResource(R.string.editor_source_animation)
+            widget.category == WidgetCategory.IMAGE -> stringResource(R.string.editor_source_artwork)
+            else -> stringResource(R.string.editor_source_no_reading)
+        })
+        widget.handSweep?.let { HandSweepControl(widget.globalIndex, it, !state.isWorking, motion.onSweep) }
+        if (widget.category == WidgetCategory.IMAGE && widget.placement == WidgetPlacement.CANVAS && !snapshot.isAodSelected) {
+            ImageBlinkControl(widget.globalIndex, !state.isWorking, motion.onBlink)
+        }
         widget.widgetFont?.let { font ->
             WidgetFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
                 !state.isWorking, onWidgetFont)
@@ -4708,6 +4751,7 @@ internal fun DirectWatchCanvas(
      * placed, until it lets go; see [FaceCompare.stillModifier].
      */
     compare: FaceCompare? = null,
+    alignment: CanvasAlignment? = null,
 ) {
     val comparing = compare?.comparing == true
     val composedBitmap = snapshot.composedPreview.rememberBitmap()
@@ -4731,6 +4775,8 @@ internal fun DirectWatchCanvas(
     // from under the finger — so it trailed the finger by however far it had overshot,
     // for the rest of the drag. The clamp belongs on the way out, not in the running total.
     var dragTrack by remember(snapshot.selectedVariant.basename) { mutableStateOf(Offset.Zero) }
+    var dragGuides by remember(snapshot.selectedVariant.basename) { mutableStateOf<Pair<Float?, Float?>>(null to null) }
+    val latestAlignment by rememberUpdatedState(alignment)
     val latestEnabled by rememberUpdatedState(enabled)
     // Everything the gesture handlers read has to come through `rememberUpdatedState`.
     // `pointerInput` only restarts its block when a *key* changes, and the keys below are
@@ -4826,6 +4872,7 @@ internal fun DirectWatchCanvas(
                             faceHeight = current.preview.height,
                             preferredGlobalIndex = latestSelectedGlobalIndex
                                 ?: latestMultiSelection.lastOrNull(),
+                            layers = current.widgetImageLayers,
                         )?.globalIndex
                     }
                     detectTapGestures(
@@ -4855,6 +4902,7 @@ internal fun DirectWatchCanvas(
                         // show only 10 px, and dragging that slice back in moved the start
                         // point off it before the hit test ran, so the drag found nothing.
                         onDragStart = { down, _, _ ->
+                            dragGuides = null to null
                             val position = down.position
                             // A set moves with the arrows, together. Dragging one member
                             // would pull it out of the arrangement the set is for.
@@ -4871,6 +4919,7 @@ internal fun DirectWatchCanvas(
                                 faceWidth = current.preview.width,
                                 faceHeight = current.preview.height,
                                 preferredGlobalIndex = latestSelectedGlobalIndex,
+                                layers = current.widgetImageLayers,
                             )
                             if (widget != null) {
                                 // The selection is published when the gesture ends, never
@@ -4926,6 +4975,26 @@ internal fun DirectWatchCanvas(
                                 )
                                 dragTrack = Offset(horizontal.track, vertical.track)
                                 draggingPosition = Offset(horizontal.position, vertical.position)
+                                val settings = latestAlignment
+                                if (settings != null && (settings.snap || settings.guides)) {
+                                    val peers = current.canvasWidgets.asSequence().filter { it.globalIndex != draggingIndex }
+                                        .map { it.alignmentBox() }.toList()
+                                    val sx = alignDragAxis(horizontal.position + widget.visualOffsetX, widget.visualBounds.width,
+                                        listOf(0 to current.preview.width) + peers.map { it.left to it.width }, settings)
+                                    val sy = alignDragAxis(vertical.position + widget.visualOffsetY, widget.visualBounds.height,
+                                        listOf(0 to current.preview.height) + peers.map { it.top to it.height }, settings)
+                                    val snapped = Offset(
+                                        constrainDragCoordinate(sx.position - widget.visualOffsetX, startX,
+                                            widget.visualBounds.width, current.preview.width, widget.visualOffsetX,
+                                            keepOnFace(widget, widget.visualBounds.width, horizontal = true)),
+                                        constrainDragCoordinate(sy.position - widget.visualOffsetY, startY,
+                                            widget.visualBounds.height, current.preview.height, widget.visualOffsetY,
+                                            keepOnFace(widget, widget.visualBounds.height, horizontal = false)),
+                                    )
+                                    draggingPosition = snapped
+                                    dragGuides = sx.line.takeIf { snapped.x == sx.position - widget.visualOffsetX } to
+                                        sy.line.takeIf { snapped.y == sy.position - widget.visualOffsetY }
+                                }
                             }
                         },
                         // A cancelled gesture still named a widget, so it still selects one.
@@ -5095,6 +5164,15 @@ internal fun DirectWatchCanvas(
             val scaleX = size.width / snapshot.preview.width
             val scaleY = size.height / snapshot.preview.height
             clipRect {
+                if (alignment?.grid == true) {
+                    val gridColor = guideColor.copy(alpha = 0.22f)
+                    for (x in CANVAS_GRID_STEP until snapshot.preview.width step CANVAS_GRID_STEP) {
+                        drawLine(gridColor, Offset(x * scaleX, 0f), Offset(x * scaleX, size.height))
+                    }
+                    for (y in CANVAS_GRID_STEP until snapshot.preview.height step CANVAS_GRID_STEP) {
+                        drawLine(gridColor, Offset(0f, y * scaleY), Offset(size.width, y * scaleY))
+                    }
+                }
                 snapshot.canvasWidgets.forEach { widget ->
                     val order = multiSelection.indexOf(widget.globalIndex)
                     val selected = widget.globalIndex == activeIndex || order >= 0
@@ -5133,6 +5211,12 @@ internal fun DirectWatchCanvas(
                         drawPickBadge(order + 1, Offset((x * scaleX).coerceAtLeast(0f),
                             (y * scaleY).coerceAtLeast(0f)), selectedGuideColor, badgeMeasurer)
                     }
+                }
+                if (draggingIndex >= 0) {
+                    dragGuides.first?.let { drawLine(selectedGuideColor, Offset(it * scaleX, 0f),
+                        Offset(it * scaleX, size.height), strokeWidth = 2.dp.toPx()) }
+                    dragGuides.second?.let { drawLine(selectedGuideColor, Offset(0f, it * scaleY),
+                        Offset(size.width, it * scaleY), strokeWidth = 2.dp.toPx()) }
                 }
             }
         }
@@ -5999,9 +6083,11 @@ internal fun hitWidget(
     faceWidth: Int,
     faceHeight: Int,
     preferredGlobalIndex: Int? = null,
+    layers: List<dev.fitface.studio.core.model.WidgetImageLayer> = emptyList(),
 ): WidgetGuide? {
     val x = point.x * faceWidth / canvasWidth.coerceAtLeast(1)
     val y = point.y * faceHeight / canvasHeight.coerceAtLeast(1)
+    val handTolerance = 2
     val candidates = widgets.asSequence()
         .filter { it.placement.isVisibleOnCanvas && it.canEditPosition }
         .filter {
@@ -6011,7 +6097,23 @@ internal fun hitWidget(
             // Half-open on purpose. Testing `x <= left + width` made the rectangle
             // width+1 px wide, so two abutting widgets shared a one-pixel column and
             // the right and bottom edges belonged to both of them.
-            x >= left && x < left + bounds.width && y >= top && y < top + bounds.height
+            val tolerance = if (it.category == WidgetCategory.HAND) handTolerance else 0
+            x >= left - tolerance && x < left + bounds.width + tolerance &&
+                y >= top - tolerance && y < top + bounds.height + tolerance
+        }
+        .filter { widget ->
+            if (widget.category != WidgetCategory.HAND) true else {
+                val layer = layers.firstOrNull { it.globalIndex == widget.globalIndex }
+                if (layer == null) false else {
+                    val px = kotlin.math.floor(x - widget.drawLeft - layer.offsetX).toInt()
+                    val py = kotlin.math.floor(y - widget.drawTop - layer.offsetY).toInt()
+                    ((py - handTolerance).coerceAtLeast(0)..(py + handTolerance).coerceAtMost(layer.frame.height - 1)).any { row ->
+                        ((px - handTolerance).coerceAtLeast(0)..(px + handTolerance).coerceAtMost(layer.frame.width - 1)).any { col ->
+                            layer.frame.argb[row * layer.frame.width + col] ushr 24 != 0
+                        }
+                    }
+                }
+            }
         }
         .toList()
     val specific = candidates.minWithOrNull(

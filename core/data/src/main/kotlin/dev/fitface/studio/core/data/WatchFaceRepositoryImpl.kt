@@ -13,6 +13,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.fitface.studio.core.data.db.ProjectDao
 import dev.fitface.studio.core.data.db.ProjectEntity
 import dev.fitface.studio.core.format.BackgroundDeletion
+import dev.fitface.studio.core.format.BlinkingImage
+import dev.fitface.studio.core.format.WidgetHandEditor
 import dev.fitface.studio.core.format.ArtworkFont
 import dev.fitface.studio.core.format.ArtworkTint
 import dev.fitface.studio.core.format.BackgroundImporter
@@ -58,6 +60,7 @@ import dev.fitface.studio.core.format.NativeWidgetOrigin
 import dev.fitface.studio.core.format.WIDGET_ANIMATION
 import dev.fitface.studio.core.format.WIDGET_SPRITE
 import dev.fitface.studio.core.format.WIDGET_STATIC
+import dev.fitface.studio.core.format.WIDGET_HAND
 import dev.fitface.studio.core.format.StructuralEdit
 import dev.fitface.studio.core.format.StructuralEditor
 import dev.fitface.studio.core.format.StyleWidgetMatch
@@ -129,6 +132,8 @@ import dev.fitface.studio.core.model.WidgetRotationKind
 import dev.fitface.studio.core.model.artworkBounds
 import dev.fitface.studio.core.model.WidgetDonorVariant
 import dev.fitface.studio.core.model.WidgetGuide
+import dev.fitface.studio.core.model.HandSweep
+import dev.fitface.studio.core.model.RotationBounds
 import dev.fitface.studio.core.model.WidgetImportPreview
 import dev.fitface.studio.core.model.mebibytes
 import java.io.ByteArrayOutputStream
@@ -2136,7 +2141,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
         mutex.withLock {
             val current = requireSession()
             val targetIndices = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
-            if (widgetType == WIDGET_STATIC || widgetType == WIDGET_SPRITE) {
+            if (widgetType == WIDGET_STATIC || widgetType == WIDGET_SPRITE || widgetType == WIDGET_HAND) {
                 return@withLock tintWidgetArtwork(current, targetIndices, widgetType, sequenceId, x, y,
                     colorArgb, applyToAllStyles, group)
             }
@@ -2194,6 +2199,43 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 styleName,
                 kind = EditKind.WIDGET_FONT,
             )
+        }
+    }
+
+    override suspend fun setHandSweep(
+        styleName: String,
+        globalIndex: Int,
+        sequenceId: Int,
+        x: Int,
+        y: Int,
+        sweep: HandSweep,
+        applyToAllStyles: Boolean,
+    ): EditorSnapshot = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val current = requireSession()
+            val targets = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
+            val edit = WidgetHandEditor.setSweep(current.currentContainer, targets, sequenceId, x, y, sweep)
+            commit(current, edit.container, edit.audit("Hand sweep changed " + editScope(styleName, applyToAllStyles)),
+                styleName, kind = EditKind.HAND_SWEEP)
+        }
+    }
+
+    override suspend fun blinkImage(
+        styleName: String,
+        globalIndex: Int,
+        sequenceId: Int,
+        x: Int,
+        y: Int,
+        periodMs: Int,
+    ): EditorSnapshot = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val current = requireSession()
+            val edit = BlinkingImage.enable(current.currentContainer, styleName, globalIndex, sequenceId, x, y, periodMs)
+            val imports = current.importOrigins?.renumber(styleName) { it.takeUnless { index -> index == globalIndex } }
+                ?.pruned()
+            val lineage = current.identities().append(styleName, globalIndex, NativeWidgetOrigin())
+            commit(current, edit.container, edit.audit("Image blinking enabled " + editScope(styleName, false)),
+                styleName, importOrigins = imports, lineage = lineage, kind = EditKind.IMAGE_BLINK)
         }
     }
 
@@ -2329,7 +2371,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
         mutex.withLock {
             val current = requireSession()
             val targetIndices = current.widgetTargetIndices(styleName, applyToAllStyles, globalIndex)
-            if (widgetType == WIDGET_STATIC || widgetType == WIDGET_SPRITE) {
+            if (widgetType == WIDGET_STATIC || widgetType == WIDGET_SPRITE || widgetType == WIDGET_HAND) {
                 return@withLock tintWidgetArtwork(current, targetIndices, widgetType, sequenceId, x, y,
                     null, applyToAllStyles, group)
             }
@@ -4259,7 +4301,8 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val guides = FaceRecordParser.widgetGuides(selected)
             val artworkKeys by lazy(LazyThreadSafetyMode.NONE) {
                 artworkKeys(selected.basename, guides.filter {
-                    it.placement != WidgetPlacement.BACKGROUND && (it.type == WIDGET_STATIC || it.type == WIDGET_SPRITE)
+                    it.placement != WidgetPlacement.BACKGROUND &&
+                        (it.type == WIDGET_STATIC || it.type == WIDGET_SPRITE || it.type == WIDGET_HAND)
                 }.map { it.globalIndex }.toSet())
             }
             // Each widget drawing a set of clock pictures, by index, with the set.
@@ -4333,6 +4376,27 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 )
             }
             val widgetImageLayers = composition.widgetImageLayers
+            val hands = widgets.filter { it.category == WidgetCategory.HAND }.map { it.globalIndex }.toSet()
+            val handBounds = widgetImageLayers.filter { it.globalIndex in hands }.mapNotNull { layer ->
+                val frame = layer.frame
+                var left = frame.width
+                var right = -1
+                var top = frame.height
+                var bottom = -1
+                frame.argb.forEachIndexed { index, argb ->
+                    if (argb ushr 24 != 0) {
+                        val x = index % frame.width
+                        val y = index / frame.width
+                        left = minOf(left, x)
+                        right = maxOf(right, x)
+                        top = minOf(top, y)
+                        bottom = maxOf(bottom, y)
+                    }
+                }
+                if (right < left) null else layer.globalIndex to RotationBounds(
+                    layer.offsetX + left, layer.offsetY + top, right - left + 1, bottom - top + 1,
+                )
+            }.toMap()
             val report = if (currentContainer === originalContainer) {
                 originalReport
             } else {
@@ -4378,7 +4442,11 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 composedPreview = composition.composed,
                 widgetOverlay = composition.widgetOverlay,
                 widgetImageLayers = widgetImageLayers,
-                widgets = widgets,
+                widgets = widgets.map { widget ->
+                    handBounds[widget.globalIndex]?.let {
+                        widget.copy(placement = WidgetPlacement.CANVAS, sampledBounds = it)
+                    } ?: widget
+                },
                 stylePreviewPaths = styles.mapNotNull { entry ->
                     styleIndexOf(lineage?.variants?.get(entry.basename) ?: entry.basename)
                         ?.let(stylePreviewFiles::get)

@@ -1,6 +1,7 @@
 package dev.fitface.studio.core.format
 
 import dev.fitface.studio.core.model.WidgetFont
+import dev.fitface.studio.core.model.HandSweep
 import java.nio.file.Files
 import java.nio.file.Path
 import org.junit.Assert.*
@@ -124,6 +125,22 @@ class WidgetColorTest {
         assertThrows(Fit3FormatException::class.java) {
             WidgetFontEditor.setFont(original, mapOf(style to 1), WIDGET_PAIR, 116, 20, 40, font, slots)
         }
+    }
+
+    @Test fun handSweepPreservesItsPivotReadingAndOtherVariants() {
+        val hand = record(44, WIDGET_HAND, 0, 9) {
+            putU16(0x18, 20); putU16(0x1A, 40); putU16(0x1C, 0xFFFF)
+            putU32(0x20, 0x00010001); putU16(0x26, 360)
+        }
+        val before = container(hand)
+        val edited = WidgetHandEditor.setSweep(before, mapOf(style to 0), 9, 20, 40, HandSweep(-90, 180)).container
+        val entry = edited.entryByBasename(style)
+        val guide = FaceRecordParser.widgetGuides(entry).single()
+        assertEquals("minute", guide.sourceLabel)
+        assertEquals(HandSweep(-90, 180), guide.handSweep)
+        val old = before.entryByBasename(style).data
+        assertTrue(old.indices.filter { old[it] != entry.data[it] }.all { it in STYLE_HEADER_SIZE + 0x24 .. STYLE_HEADER_SIZE + 0x27 })
+        assertArrayEquals(before.entryByBasename("aod.bin").data, edited.entryByBasename("aod.bin").data)
     }
 
     private fun changedFields(before: Fit3Container, after: Fit3Container, name: String = style): Set<Int> {

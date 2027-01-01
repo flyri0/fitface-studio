@@ -76,7 +76,7 @@ fun rotationBounds(width: Int, height: Int, pivotX: Int, pivotY: Int, degrees: D
  * Stored geometry is unchanged by a text rotation; these extents include the rendered
  * corners. A turned line or arc has already rewritten its own box, so it is its own bound.
  */
-val WidgetGuide.visualBounds: RotationBounds get() = rotationBounds(width, height,
+val WidgetGuide.visualBounds: RotationBounds get() = sampledBounds ?: rotationBounds(width, height,
     width / 2, height / 2, if (rotationKind == WidgetRotationKind.TEXT) (rotationTenths ?: 0) / 10.0 else 0.0)
 val WidgetGuide.visualOffsetX: Int get() = drawOffsetX + visualBounds.left
 val WidgetGuide.visualOffsetY: Int get() = drawOffsetY + visualBounds.top

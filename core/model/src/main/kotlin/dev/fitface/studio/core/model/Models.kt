@@ -720,6 +720,7 @@ object DataSourceLabels {
         109 to "second clock minute tens", 110 to "second clock minute units",
         115 to "water",
         116 to "second time zone",
+        117 to "local hour + 2 h", 118 to "local hour + 4 h", 119 to "local hour + 6 h",
         120 to "weather description",
         122 to "second zone month", 123 to "second zone weekday", 124 to "second zone day",
         125 to "second zone AM/PM",
@@ -730,6 +731,11 @@ object DataSourceLabels {
 
     /** `steps`, or `source 70` where no name is established. */
     fun label(source: Int): String = labels[source] ?: "source $source"
+}
+
+data class HandSweep(val start: Int, val end: Int) {
+    val isSupported: Boolean get() = start in Short.MIN_VALUE..Short.MAX_VALUE &&
+        end in Short.MIN_VALUE..Short.MAX_VALUE && end - start in -360..360
 }
 
 data class WidgetGuide(
@@ -851,6 +857,10 @@ data class WidgetGuide(
     val widgetFont: WidgetFont? = null,
     val canTintArtwork: Boolean = false,
     val artworkTint: Int? = null,
+    val readingSources: List<Int> = emptyList(),
+    val handSweep: HandSweep? = null,
+    /** Relative to the origin of the hand's unrotated artwork. */
+    val sampledBounds: RotationBounds? = null,
 ) {
     /** Whether the editor may offer to resize this widget at all. */
     val canResize: Boolean get() = resizeKind != WidgetResizeKind.NONE
@@ -957,6 +967,8 @@ enum class EditKind {
     CLOCK_FONT,
     WIDGET_FONT,
     SPRITE_FRAME,
+    HAND_SWEEP,
+    IMAGE_BLINK,
 }
 
 data class EditorSnapshot(
@@ -1635,6 +1647,14 @@ interface WatchFaceRepository {
 
     suspend fun setSpriteFrame(target: SpriteFrameTarget, frameIndex: Int, imageUri: String?): EditorSnapshot =
         throw UnsupportedOperationException("Sprite frame editing is unavailable")
+
+    suspend fun setHandSweep(styleName: String, globalIndex: Int, sequenceId: Int,
+        x: Int, y: Int, sweep: HandSweep, applyToAllStyles: Boolean): EditorSnapshot =
+        throw UnsupportedOperationException("Hand sweep editing is unavailable")
+
+    suspend fun blinkImage(styleName: String, globalIndex: Int, sequenceId: Int,
+        x: Int, y: Int, periodMs: Int): EditorSnapshot =
+        throw UnsupportedOperationException("Image blinking is unavailable")
 
     suspend fun resizeBackground(width: Int, height: Int): EditorSnapshot
 

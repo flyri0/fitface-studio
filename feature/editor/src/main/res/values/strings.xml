@@ -175,7 +175,34 @@
     <!-- Widget list -->
     <string name="editor_widgets_on_canvas_title">On the canvas</string>
     <string name="editor_widgets_off_canvas_title">Edit from this list</string>
-    <string name="editor_widgets_off_canvas_detail">Select clock hands and full-face backgrounds here; they have no selectable outline on the canvas. Supported artwork still appears in the preview.</string>
+    <string name="editor_widgets_off_canvas_detail">Select full-face backgrounds and widgets without a preview outline here.</string>
+    <string name="editor_reading_source">Watch reading · %1$s</string>
+    <string name="editor_source_animation">Source · animation timer</string>
+    <string name="editor_source_artwork">Source · fixed image</string>
+    <string name="editor_source_no_reading">No live reading</string>
+    <string name="editor_edit_kind_hand_sweep">hand sweep</string>
+    <string name="editor_edit_kind_image_blink">image blink</string>
+    <string name="editor_hand_sweep">Hand sweep</string>
+    <string name="editor_hand_sweep_help">Set the angles for the lowest and highest values. The sweep can cover up to 360°.</string>
+    <string name="editor_hand_sweep_start">Start angle (°)</string>
+    <string name="editor_hand_sweep_end">End angle (°)</string>
+    <string name="editor_image_blink">Make image blink</string>
+    <string name="editor_image_blink_help">Alternates the image and a transparent frame in this style. Undo restores the still image.</string>
+    <string name="editor_image_blink_half_second">500 ms</string>
+    <string name="editor_image_blink_second">1 second</string>
+    <string name="editor_canvas_alignment">Alignment</string>
+    <string name="editor_canvas_grid">Show 8 px grid</string>
+    <string name="editor_canvas_snap">Snap while dragging</string>
+    <string name="editor_canvas_guides">Show alignment guides</string>
+    <string name="editor_align_to">Align to %1$s</string>
+    <string name="editor_align_canvas">canvas</string>
+    <string name="editor_align_reference_widget">#%1$d · %2$s</string>
+    <string name="editor_align_left">Left</string>
+    <string name="editor_align_center">Centre</string>
+    <string name="editor_align_right">Right</string>
+    <string name="editor_align_top">Top</string>
+    <string name="editor_align_middle">Middle</string>
+    <string name="editor_align_bottom">Bottom</string>
 
     <!-- Widget row -->
     <string name="editor_row_placement_background">Background</string>

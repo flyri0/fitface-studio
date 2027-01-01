@@ -31,6 +31,9 @@ How to write this changelog
 
 Added:
 
+- Turn on an alignment grid, snapping and guides from **Alignment** below the canvas. Line up widgets with the canvas or another widget.
+- Select a rendered Hand on the canvas, then move, resize, tint it or change its sweep. **Edit widget** identifies which watch readings each widget follows.
+- Make a still image such as the clock colon blink in a numbered style.
 - Select a Sprite and tap **Frames** below the canvas to replace or restore its images. The editor shows the original frame size for a replacement.
 - Select a Value or Composite and tap **Font** on the canvas to choose a built-in watch font and size, including LED Digital with a segmented preview.
 - Change the colour of saved pictures and clock sprites from **Colour**, and restore their original colours.

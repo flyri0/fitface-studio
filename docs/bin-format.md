@@ -981,7 +981,7 @@ are kept small for the same pool ([Direct install](direct-install.md#photos-for-
 | Backgrounds are exactly widgets drawing panel-sized rasters | Multiple layers are legal (`00076`, `00089`); `backgroundImage` may be null. A raster widget is classed as a background layer by size only when its artwork is **exactly** the panel: all 388 such layers in the catalogue are exactly 256 × 402, and artwork larger than the panel is a widget turned or added past the edges (a 200 × 400 picture turned to 45° is 424 × 424) that must stay selectable |
 | Position is `origin + stored` | `WidgetLayout`, `drawLeft/drawTop`; write-back subtracts origin, never guesses from the sign |
 | A widget may hang past the panel edge, except a straight Rule ([Lines past the face](#lines-past-the-face)) | Vendor faces ship it: a 2026-10 census of the 99 containers found 44 rasters on five faces (`00002`, `00016`, `00023`, `00024`, `00096`) drawn up to 11 px past an edge, plus 159 text boxes; none is wholly off. The editor's one clamp, `constrainDragCoordinate` with `offFaceKeepVisible`, keeps a tenth of the drawn outline per axis (at least 10 px, at most all of it) on the panel for drag, nudge, set nudge and typed positions, and admits a starting position already further out. Write-back and the signed 16-bit range are unchanged. On a watch (2026-10-14), a Static, a Sprite, a Value and a turned Composite each placed half off a different edge were clipped cleanly at the panel, with nothing wrapped or moved |
-| Hand selection differs from rendering | `WidgetPlacement.HIDDEN` suppresses a false axis-aligned outline; hands still render and can be selected from the list |
+| Hand hit testing uses the drawn preview | The format guide keeps the unrotated artwork geometry for editing. The editor selects a rendered Hand using the rotated sample's visible pixels and bounds. Hands without a sample remain reachable from the Widgets list |
 | Exact type schemas, not a generic minimum size | All 4,034 producer records have their type's exact size; a 40-byte Composite is not a valid 100-byte record |
 | Four alignment-reference fields only | Static/Hand `+0x1E`, Value/Composite `+0x22`, enabled by the adjacent code; see §7 |
 | Renumber real targets, preserve unresolved producer values | `remapAlignmentTarget`; refuse removal of a widget others reference; survivor checks compare referents, not integer values |
@@ -1006,6 +1006,18 @@ validation alone cannot detect them.
 `AodHandGeometryTest` checks rotation about `drawLeft/drawTop + pivot`, including
 fixed point, direction and pixel gaps. Rotating around top-left displaced `00046`'s
 hour by 8×76px and second hand by 8×120px. Use the stored `+0x24/+0x26` sweep.
+
+**Hand sweep** edits the signed start and end angles while keeping the reading and pivot.
+The same preview geometry supplies the Canvas outline and hit area. **Edit widget** shows
+the numbered watch reading for hands, sprites, values and gauges, and the enabled source
+IDs of each Composite's dynamic fragments. The Canvas grid and alignment tools operate on
+visible preview bounds and convert their target back to the existing widget coordinates.
+
+**Make image blink** converts a still image in a numbered style into two timed Indexed8
+frames at the same location and layer. The first frame draws the current image and the
+second is fully transparent. The conversion supports a static clock colon, and Undo
+restores the still image. The same two-frame clock-colon mechanism is used in
+[r390-studio](https://github.com/yuriyurin/r390-studio/blob/5bb1c999112872ad0da9c96de970105bd8ea27ba/index.html#L2923).
 `ResizedWidgetLeavesNoGhostTest` covers stale pixels; `EmptyStyleTest` covers zero records.
 
 Removal deletes; see [Deleting widgets](#deleting-widgets). Duplication appends rather
