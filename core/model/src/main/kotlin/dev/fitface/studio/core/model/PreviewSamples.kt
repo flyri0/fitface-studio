@@ -14,6 +14,8 @@ data class PreviewSamples(
         val DEFAULT = PreviewSamples()
         val clockSources = setOf(1, 2, 3, 5, 9, 10, 11, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 117, 118, 119)
         val secondClockSources = setOf(106, 107, 109, 110, 122, 123, 124, 125)
+
+        fun isClockSource(source: Int) = source in clockSources || source in secondClockSources
     }
 }
 

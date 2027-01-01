@@ -22,4 +22,10 @@
     <string name="editor_sample_sleep">Sono (horas)</string>
     <string name="editor_sample_water">Água</string>
     <string name="editor_sample_range">%1$d a %2$d</string>
+    <string name="editor_sample_play">Reproduzir</string>
+    <string name="editor_sample_pause">Pausar prévia</string>
+    <string name="editor_hand_image">Editar imagem do ponteiro</string>
+    <string name="editor_hand_image_short">Imagem</string>
+    <string name="editor_hand_image_resolution">Use uma imagem de %1$d × %2$d px com o mesmo alinhamento da original. O ponto de rotação fica na mesma posição.</string>
+    <string name="editor_hand_image_restore">Restaurar imagem</string>
 </resources>

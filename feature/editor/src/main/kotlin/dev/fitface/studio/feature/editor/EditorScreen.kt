@@ -76,6 +76,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -128,7 +129,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import dev.fitface.studio.core.delivery.DirectInstallPhase
 import dev.fitface.studio.core.delivery.DirectInstallState
@@ -374,6 +377,7 @@ fun EditorRoute(
         onWidgetFont = viewModel::setSelectedWidgetFont,
         onSpriteFrames = viewModel::openSelectedSpriteFrames,
         onPreviewSamples = viewModel::setPreviewSamples,
+        renderPreviewClock = viewModel::renderPreviewClock,
         motion = WidgetMotionActions(viewModel::setSelectedHandSweep, viewModel::blinkSelectedImage),
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
@@ -530,6 +534,7 @@ private fun EditorScreen(
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     onPreviewSamples: (PreviewSamples) -> Unit,
+    renderPreviewClock: suspend (EditorSnapshot, Long) -> EditorSnapshot?,
     motion: WidgetMotionActions,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
@@ -728,6 +733,7 @@ private fun EditorScreen(
                         onWidgetFont = onWidgetFont,
                         onSpriteFrames = onSpriteFrames,
                         onPreviewSamples = onPreviewSamples,
+                        renderPreviewClock = renderPreviewClock,
                         motion = motion,
                         onRotateWidget = onRotateWidget,
                         onArrangeWidget = onArrangeWidget,
@@ -1288,6 +1294,7 @@ private fun EditorPageContent(
     onWidgetFont: (WidgetFont) -> Unit,
     onSpriteFrames: () -> Unit,
     onPreviewSamples: (PreviewSamples) -> Unit,
+    renderPreviewClock: suspend (EditorSnapshot, Long) -> EditorSnapshot?,
     motion: WidgetMotionActions,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
@@ -1346,6 +1353,7 @@ private fun EditorPageContent(
             alignment = CanvasAlignment(canvasGrid, canvasSnap, canvasGuides),
             onAlignment = { canvasGrid = it.grid; canvasSnap = it.snap; canvasGuides = it.guides },
             onPreviewSamples = onPreviewSamples,
+            renderPreviewClock = renderPreviewClock,
         )
         EditorPage.Widgets -> WidgetsWorkspace(
             snapshot = snapshot,
@@ -1463,16 +1471,45 @@ private fun CanvasWorkspace(
     alignment: CanvasAlignment,
     onAlignment: (CanvasAlignment) -> Unit,
     onPreviewSamples: (PreviewSamples) -> Unit,
+    renderPreviewClock: suspend (EditorSnapshot, Long) -> EditorSnapshot?,
 ) {
     var showAlignment by rememberSaveable { mutableStateOf(false) }
     var showSamples by rememberSaveable { mutableStateOf(false) }
     val canSetSamples = !state.isWorking && !state.directInstall.isActive
+    val hasClock = snapshot.widgets.any { widget -> widget.readingSources.any { PreviewSamples.isClockSource(it) } }
+    var previewPlaying by rememberSaveable(snapshot.projectId, snapshot.previewSamples) { mutableStateOf(false) }
+    var elapsedSeconds by rememberSaveable(snapshot.projectId, snapshot.previewSamples) { mutableLongStateOf(0L) }
+    var livePreview by remember(snapshot) { mutableStateOf<EditorSnapshot?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val canPlayPreview = hasClock && canSetSamples && !showSamples && !showAlignment && state.spriteFrames == null
+    val renderClock by rememberUpdatedState(renderPreviewClock)
+    LaunchedEffect(snapshot, previewPlaying, canPlayPreview, lifecycle) {
+        if (!canPlayPreview) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val start = SystemClock.elapsedRealtime() - elapsedSeconds * 1000
+            while (true) {
+                if (elapsedSeconds > 0 && livePreview?.previewSamples?.clock !=
+                    snapshot.previewSamples.clock.plusSeconds(elapsedSeconds)
+                ) {
+                    val frame = renderClock(snapshot, elapsedSeconds) ?: break
+                    livePreview = frame
+                }
+                if (!previewPlaying) break
+                val time = SystemClock.elapsedRealtime() - start
+                delay(1000 - time % 1000)
+                elapsedSeconds = (SystemClock.elapsedRealtime() - start) / 1000
+            }
+        }
+    }
     if (showSamples) {
         PreviewSamplesDialog(
             snapshot = snapshot,
             enabled = canSetSamples,
             onApply = { samples ->
                 showSamples = false
+                previewPlaying = false
+                elapsedSeconds = 0
+                livePreview = null
                 onPreviewSamples(samples)
             },
             onDismiss = { showSamples = false },
@@ -1495,8 +1532,15 @@ private fun CanvasWorkspace(
     BoxWithConstraints(modifier) {
         val face: @Composable (Modifier) -> Unit = { faceModifier ->
             CanvasFace(
-                state, snapshot, selected, onWidget, onMoveWidget, onTransformImage,
-                selection.onBegin, alignment, { showAlignment = true }, { showSamples = true }, faceModifier,
+                state, livePreview ?: snapshot, selected, onWidget, onMoveWidget, onTransformImage,
+                selection.onBegin, alignment,
+                onOpenAlignment = { showAlignment = true },
+                onOpenSamples = { showSamples = true },
+                previewPlaying = previewPlaying,
+                canPlayPreview = canPlayPreview,
+                onTogglePreview = { previewPlaying = !previewPlaying },
+                hasClock = hasClock,
+                modifier = faceModifier,
             )
         }
         val actions: @Composable (WidgetGuide) -> Unit = { widget ->
@@ -1573,7 +1617,7 @@ private fun CanvasWorkspace(
             when {
                 picks.isNotEmpty() -> setActions()
                 selected != null -> {
-                    val hasDirectEditor = selected.widgetFont != null || selected.frameCount != null
+                    val hasDirectEditor = selected.widgetFont != null || selected.canReplaceArtwork
                     val editorKey = if (hasDirectEditor) snapshot.selectedVariant.basename to selected.globalIndex else null
                     key(editorKey) { actions(selected) }
                 }
@@ -1620,6 +1664,10 @@ private fun CanvasFace(
     alignment: CanvasAlignment,
     onOpenAlignment: () -> Unit,
     onOpenSamples: () -> Unit,
+    previewPlaying: Boolean,
+    canPlayPreview: Boolean,
+    onTogglePreview: () -> Unit,
+    hasClock: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // Playing is the face as the watch shows it; Pause shows it at rest, on the first frame
@@ -1657,6 +1705,14 @@ private fun CanvasFace(
             ) {
                 TextButton(onClick = onOpenSamples, enabled = !state.isWorking && !state.directInstall.isActive) {
                     Text(stringResource(R.string.editor_sample_data), style = MaterialTheme.typography.labelMedium)
+                }
+                if (hasClock) {
+                    TextButton(onClick = onTogglePreview, enabled = canPlayPreview) {
+                        Text(
+                            stringResource(if (previewPlaying) R.string.editor_sample_pause else R.string.editor_sample_play),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
                 TextButton(onClick = onOpenAlignment) {
                     Text(stringResource(R.string.editor_canvas_alignment), style = MaterialTheme.typography.labelMedium)
@@ -1986,14 +2042,15 @@ private fun SelectionActionBar(
                     },
                 )
             }
-            if (widget.frameCount != null) {
+            if (widget.canReplaceArtwork) {
+                val hand = widget.category == WidgetCategory.HAND
                 FitIconButton(
-                    contentDescription = stringResource(R.string.editor_sprite_frames),
+                    contentDescription = stringResource(if (hand) R.string.editor_hand_image else R.string.editor_sprite_frames),
                     onClick = onSpriteFrames,
                     modifier = Modifier.weight(1.35f),
                     enabled = enabled,
                 ) {
-                    Text(stringResource(R.string.editor_sprite_frames_short),
+                    Text(stringResource(if (hand) R.string.editor_hand_image_short else R.string.editor_sprite_frames_short),
                         style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
@@ -3120,8 +3177,9 @@ private fun InspectorWorkspace(
             WidgetFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
                 !state.isWorking, onWidgetFont)
         }
-        if ((widget.frameCount ?: 0) > 0) {
-            FitButton(stringResource(R.string.editor_sprite_frames), onSpriteFrames,
+        if (widget.canReplaceArtwork) {
+            val label = if (widget.category == WidgetCategory.HAND) R.string.editor_hand_image else R.string.editor_sprite_frames
+            FitButton(stringResource(label), onSpriteFrames,
                 Modifier.fillMaxWidth(), !state.isWorking, style = FitButtonStyle.Secondary)
         }
         // Edits first, in the order they are reached for: this page is where a widget is
@@ -6464,8 +6522,18 @@ private sealed interface AnimationSlice {
 }
 
 @Composable
-private fun EditorSnapshot.rememberAnimationLayers(): AnimationLayers? =
-    remember(widgetImageLayers, widgets, widgetAnimations, preview.width, preview.height) {
+private fun EditorSnapshot.rememberAnimationLayers(): AnimationLayers? {
+    val frameBitmaps = remember(widgetAnimations) {
+        widgetAnimations.associate { animation ->
+            animation.globalIndex to animation.frames.map { frame ->
+                Bitmap.createBitmap(frame.argb, frame.width, frame.height, Bitmap.Config.ARGB_8888)
+            }
+        }
+    }
+    DisposableEffect(frameBitmaps) {
+        onDispose { frameBitmaps.values.forEach { frames -> frames.forEach(Bitmap::recycle) } }
+    }
+    return remember(widgetImageLayers, widgets, widgetAnimations, preview.width, preview.height) {
         val animations = widgetAnimations.associateBy { it.globalIndex }
             .filterKeys { index -> widgetImageLayers.any { it.globalIndex == index } }
         if (animations.isEmpty()) return@remember null
@@ -6484,7 +6552,7 @@ private fun EditorSnapshot.rememberAnimationLayers(): AnimationLayers? =
                     val animation = animations.getValue(segment.layer.globalIndex)
                     AnimationSlice.Playing(
                         animation = animation,
-                        frames = animation.frames.map(::bitmap),
+                        frames = frameBitmaps.getValue(animation.globalIndex).map(Bitmap::asImageBitmap),
                         left = guide.drawLeft + segment.layer.offsetX,
                         top = guide.drawTop + segment.layer.offsetY,
                         width = segment.layer.frame.width,
@@ -6495,6 +6563,7 @@ private fun EditorSnapshot.rememberAnimationLayers(): AnimationLayers? =
         }
         AnimationLayers(slices, bitmaps, animations.values.minOf { it.periodMs }.coerceAtLeast(20).toLong())
     }
+}
 
 /**
  * Milliseconds the canvas's animations have played, ticking every [tickMs] while there is

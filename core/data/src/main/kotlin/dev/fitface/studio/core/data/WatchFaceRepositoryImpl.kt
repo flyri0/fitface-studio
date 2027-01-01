@@ -134,7 +134,6 @@ import dev.fitface.studio.core.model.artworkBounds
 import dev.fitface.studio.core.model.WidgetDonorVariant
 import dev.fitface.studio.core.model.WidgetGuide
 import dev.fitface.studio.core.model.HandSweep
-import dev.fitface.studio.core.model.RotationBounds
 import dev.fitface.studio.core.model.WidgetImportPreview
 import dev.fitface.studio.core.model.mebibytes
 import java.io.ByteArrayOutputStream
@@ -2249,21 +2248,22 @@ class WatchFaceRepositoryImpl @Inject constructor(
 
     private fun spriteArtwork(current: Session, target: SpriteFrameTarget): SpriteArtwork {
         if (current.projectId != target.projectId || current.selectedVariantName != target.variant) {
-            throw WatchFaceException("The project or style changed. Open the sprite frames again.")
+            throw WatchFaceException("The project or style changed. Select the artwork again.")
         }
         val entry = current.currentContainer.entryByBasename(target.variant)
+        val type = if (target.isHand) WIDGET_HAND else WIDGET_SPRITE
         val record = FaceRecordParser.scanWidgets(entry).singleOrNull {
-            it.globalIndex == target.index && it.widgetType == WIDGET_SPRITE &&
+            it.globalIndex == target.index && it.widgetType == type &&
                 it.sequenceId == target.sequenceId && it.x == target.x && it.y == target.y
-        } ?: throw WatchFaceException("This sprite changed. Select it again.")
+        } ?: throw WatchFaceException("This widget changed. Select it again.")
         val key = current.artworkKey(target.variant, target.index)
-            ?: throw WatchFaceException("This sprite's original frames are missing.")
+            ?: throw WatchFaceException("This widget's original artwork is missing.")
         val pristine = current.pristineWidgets(listOf(target.variant), target.variant, target.index).getValue(target.variant)
         val images = SpriteFrameArtwork.images(entry, record)
         val origins = StructuralEditor.frameOrigins(entry, pristine.entry, pristine.sources, target.index)
-            ?: throw WatchFaceException("This sprite's original frames are missing.")
+            ?: throw WatchFaceException("This widget's original artwork is missing.")
         if (FaceRecordParser.backgroundImage(entry)?.index in origins.keys) {
-            throw WatchFaceException("This sprite shares artwork with the background.")
+            throw WatchFaceException("This widget shares artwork with the background.")
         }
         return SpriteArtwork(entry, key, images, origins)
     }
@@ -2313,7 +2313,8 @@ class WatchFaceRepositoryImpl @Inject constructor(
             val edit = StructuralEditor.redrawArtwork(current.currentContainer, listOf(
                 StructuralEditor.ArtworkRedraw(target.variant, target.index, pristine, saved.turn(sprite.key), setOf(image.index)),
             ))
-            commit(current, edit.container, edit.audit("Sprite frame changed " + editScope(target.variant, false)),
+            val action = if (target.isHand) "Hand image changed " else "Sprite frame changed "
+            commit(current, edit.container, edit.audit(action + editScope(target.variant, false)),
                 target.variant, lineage = saved, kind = EditKind.SPRITE_FRAME)
         }
     }
@@ -2693,6 +2694,34 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 current.previewSamples = samples
                 snapshot
             }
+        }
+
+    override suspend fun renderPreviewClock(snapshot: EditorSnapshot, elapsedSeconds: Long): EditorSnapshot? =
+        withContext(Dispatchers.Default) {
+            val variant = snapshot.selectedVariant.basename
+            val (container, locale) = mutex.withLock {
+                val current = session?.takeIf {
+                    it.projectId == snapshot.projectId && it.selectedVariantName == variant &&
+                        it.previewSamples == snapshot.previewSamples
+                } ?: return@withContext null
+                current.currentContainer to current.previewLocale()
+            }
+            val start = snapshot.previewSamples
+            val samples = start.copy(
+                clock = start.clock.plusSeconds(elapsedSeconds),
+                secondClock = start.secondClock.plusSeconds(elapsedSeconds),
+            )
+            val preview = WidgetPreviewComposer.compose(
+                container.entryByBasename(variant), container.entries, WidgetTextRasterizer::render,
+                locale, samples, clockPreviewBase = snapshot,
+            )
+            snapshot.copy(
+                previewSamples = samples,
+                composedPreview = preview.composed,
+                widgetOverlay = preview.widgetOverlay,
+                widgetImageLayers = preview.widgetImageLayers,
+                widgets = snapshot.widgets.withHandBounds(preview.widgetImageLayers),
+            )
         }
 
     override suspend fun refreshThumbnail(): EditorSnapshot = withContext(Dispatchers.Default) {
@@ -4392,27 +4421,6 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 )
             val composition = if (isAod) requireNotNull(aodComposition) else composeStyle(samples)
             val widgetImageLayers = composition.widgetImageLayers
-            val hands = widgets.filter { it.category == WidgetCategory.HAND }.map { it.globalIndex }.toSet()
-            val handBounds = widgetImageLayers.filter { it.globalIndex in hands }.mapNotNull { layer ->
-                val frame = layer.frame
-                var left = frame.width
-                var right = -1
-                var top = frame.height
-                var bottom = -1
-                frame.argb.forEachIndexed { index, argb ->
-                    if (argb ushr 24 != 0) {
-                        val x = index % frame.width
-                        val y = index / frame.width
-                        left = minOf(left, x)
-                        right = maxOf(right, x)
-                        top = minOf(top, y)
-                        bottom = maxOf(bottom, y)
-                    }
-                }
-                if (right < left) null else layer.globalIndex to RotationBounds(
-                    layer.offsetX + left, layer.offsetY + top, right - left + 1, bottom - top + 1,
-                )
-            }.toMap()
             val report = if (currentContainer === originalContainer) {
                 originalReport
             } else {
@@ -4461,11 +4469,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
                 composedPreview = composition.composed,
                 widgetOverlay = composition.widgetOverlay,
                 widgetImageLayers = widgetImageLayers,
-                widgets = widgets.map { widget ->
-                    handBounds[widget.globalIndex]?.let {
-                        widget.copy(placement = WidgetPlacement.CANVAS, sampledBounds = it)
-                    } ?: widget
-                },
+                widgets = widgets.withHandBounds(widgetImageLayers),
                 stylePreviewPaths = styles.mapNotNull { entry ->
                     styleIndexOf(lineage?.variants?.get(entry.basename) ?: entry.basename)
                         ?.let(stylePreviewFiles::get)

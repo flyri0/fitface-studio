@@ -631,6 +631,8 @@ format and geometry. Multiple slots or widgets that point at the same raster sha
 replacement. The editor shows the original raster's dimensions as the recommended image
 size, including when the canvas is showing a resized or turned version. PNG, JPEG and WebP
 images are scaled to those original dimensions.
+Select a Hand and open **Artwork** below the canvas to replace its single raster.
+This uses the same image formats and preserves the pivot, reading source, and sweep.
 RGB565 uses black behind transparency, RGB565+A preserves alpha, and Indexed8 reserves a
 transparent palette entry where needed. The editor stores the replacement samples by
 original raster so they survive resizing, rotation, and reopening.

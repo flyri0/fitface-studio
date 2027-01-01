@@ -22,4 +22,10 @@
     <string name="editor_sample_sleep">Sleep (hours)</string>
     <string name="editor_sample_water">Water</string>
     <string name="editor_sample_range">%1$d to %2$d</string>
+    <string name="editor_sample_play">Play preview</string>
+    <string name="editor_sample_pause">Pause preview</string>
+    <string name="editor_hand_image">Edit hand image</string>
+    <string name="editor_hand_image_short">Artwork</string>
+    <string name="editor_hand_image_resolution">Use a %1$d × %2$d px image and line it up with the original. The pivot stays in the same place.</string>
+    <string name="editor_hand_image_restore">Restore image</string>
 </resources>

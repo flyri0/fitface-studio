@@ -7,6 +7,7 @@ import dev.fitface.studio.core.format.WidgetFields
 import dev.fitface.studio.core.format.WidgetPreviewSample
 import dev.fitface.studio.core.format.WidgetText
 import dev.fitface.studio.core.format.WidgetTextResources
+import dev.fitface.studio.core.model.EditorSnapshot
 import dev.fitface.studio.core.model.PreviewFrame
 import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.WidgetAnimation
@@ -23,17 +24,24 @@ internal object WidgetPreviewComposer {
         textRasterizer: ((WidgetText, Int, Int) -> PreviewFrame)? = null,
         locale: String = "en",
         samples: PreviewSamples = PreviewSamples.DEFAULT,
+        clockPreviewBase: EditorSnapshot? = null,
     ): WidgetPreview {
         val panel = FaceRecordParser.panelSize(entry)
-        val guides = FaceRecordParser.widgetGuides(entry)
+        val guides = clockPreviewBase?.widgets ?: FaceRecordParser.widgetGuides(entry)
         val byIndex = guides.associateBy { it.globalIndex }
+        val baseLayers = clockPreviewBase?.widgetImageLayers?.associateBy { it.globalIndex }
         val textResources = WidgetTextResources(resources, locale, samples)
         val decoded = mutableMapOf<Int, PreviewFrame>()
         val layers = mutableListOf<WidgetImageLayer>()
-        val animations = mutableListOf<WidgetAnimation>()
-        var approximate = false
-        for (record in FaceRecordParser.scanWidgets(entry)) {
+        val animations = clockPreviewBase?.widgetAnimations?.toMutableList() ?: mutableListOf<WidgetAnimation>()
+        var approximate = clockPreviewBase?.selectedVariantApproximate ?: false
+        val records = FaceRecordParser.scanWidgets(entry)
+        for (record in records) {
             val guide = byIndex[record.globalIndex] ?: continue
+            if (baseLayers != null && guide.readingSources.none { PreviewSamples.isClockSource(it) }) {
+                baseLayers[record.globalIndex]?.let(layers::add)
+                continue
+            }
             val f = WidgetFields(entry, record)
             fun raster(index: Int = 0): PreviewFrame? {
                 val image = runCatching { FaceRecordParser.resourceImages(entry, record) }
@@ -139,7 +147,7 @@ internal object WidgetPreviewComposer {
         // A moving background goes too: a new background, still or moving, replaces it.
         val primaryBackground = FaceRecordParser.backgroundImage(entry)
         val stills = if (primaryBackground == null) emptySet() else {
-            FaceRecordParser.scanWidgets(entry).filter { record ->
+            records.filter { record ->
                 record.widgetType == 1 && runCatching {
                     FaceRecordParser.resourceImages(entry, record)
                         .any { it.recordOffset == primaryBackground.recordOffset }

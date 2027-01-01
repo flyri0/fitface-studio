@@ -99,6 +99,10 @@ The default sample is 28 December 2024, 10:08:00, with illustrative health readi
 The Canvas sample data dialog can override these readings for the current editor
 session. Picker thumbnails render with the default sample, and the exported
 widget records keep their firmware reading sources.
+Canvas playback advances both sample clocks at one second per second while the
+editor is active. Each tick redraws clock-driven widgets for the visible variant
+and reuses the other layers. Pause holds the last frame. Applying sample data
+starts a new preview from the chosen readings.
 Locale dictionaries follow supported phone languages with English fallback. Font
 substitution and unavailable content are disclosed on Canvas and Install; this is a
 resource-based preview, not a pixel-exact emulator of the watch's GUI or live sensors.

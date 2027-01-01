@@ -864,6 +864,7 @@ data class WidgetGuide(
 ) {
     /** Whether the editor may offer to resize this widget at all. */
     val canResize: Boolean get() = resizeKind != WidgetResizeKind.NONE
+    val canReplaceArtwork: Boolean get() = frameCount != null || (category == WidgetCategory.HAND && canTintArtwork)
 
     val canChangeColor: Boolean get() = colorArgb != null || canTintArtwork
     val selectedColor: Int? get() = if (canTintArtwork) artworkTint else colorArgb
@@ -1716,6 +1717,9 @@ interface WatchFaceRepository {
     /** Updates the in-memory readings for the open project. */
     suspend fun setPreviewSamples(projectId: Long, samples: PreviewSamples): EditorSnapshot =
         throw UnsupportedOperationException("This repository does not support sample readings.")
+
+    /** Renders a temporary Canvas frame at an offset from its sample clocks. */
+    suspend fun renderPreviewClock(snapshot: EditorSnapshot, elapsedSeconds: Long): EditorSnapshot? = null
 
     suspend fun resetEdits(): EditorSnapshot
 

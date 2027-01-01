@@ -166,6 +166,50 @@ class PictureWidgetRepositoryTest {
         assertTrue(!requireNotNull(original.aodThumbnail).argb.contentEquals(aod.composedPreview.argb))
     }
 
+    @Test fun replacingHandArtworkPreservesItsPivotAndSweepAndSurvivesReopening() = runBlocking {
+        val original = repository.openPackage(face("00046"))
+        val variant = original.selectedVariant.basename
+        val hand = original.canvasWidgets.single { it.category == WidgetCategory.HAND && it.readingSources == listOf(9) }
+        val target = SpriteFrameTarget(original.projectId, variant, hand.globalIndex,
+            hand.sequenceId, hand.x, hand.y, isHand = true)
+        val raster = repository.spriteFrames(target).single()
+        val originalBytes = bytes()
+        fun record(bytes: ByteArray) = FaceRecordParser.scanWidgets(Fit3Container.parse(bytes).entryByBasename(variant))
+            .single { it.globalIndex == hand.globalIndex }
+
+        val updated = repository.setSpriteFrame(target, 0, png(raster.originalWidth, raster.originalHeight, red))
+        val redrawn = updated.canvasWidgets.single { it.globalIndex == hand.globalIndex }
+        assertEquals(hand.handSweep, redrawn.handSweep)
+        assertEquals(hand.readingSources, redrawn.readingSources)
+        assertEquals(record(originalBytes).unknown20, record(bytes()).unknown20)
+        assertTrue(repository.spriteFrames(target).single().preview.argb.any { it == red })
+        repository.undo()
+        assertArrayEquals(originalBytes, bytes())
+        repository.redo()
+        repository = repository()
+        repository.openProject(original.projectId)
+        assertTrue(repository.spriteFrames(target).single().edited)
+        repository.setSpriteFrame(target, 0, null)
+        assertArrayEquals(originalBytes, bytes())
+    }
+
+    @Test fun previewClockTicksBothClocksAndLeavesTheSampleAndPackageAtRest() = runBlocking {
+        val original = repository.openPackage(face("00046"))
+        val samples = PreviewSamples.DEFAULT.copy(secondClock = PreviewSamples.DEFAULT.secondClock
+            .withHour(23).withMinute(59).withSecond(59))
+        val base = repository.setPreviewSamples(original.projectId, samples)
+        val originalBytes = bytes()
+        val frame = requireNotNull(repository.renderPreviewClock(base, 2))
+        assertEquals(samples.clock.plusSeconds(2), frame.previewSamples.clock)
+        assertEquals(samples.secondClock.plusSeconds(2), frame.previewSamples.secondClock)
+        assertEquals(samples, repository.currentSnapshot(null).previewSamples)
+        assertTrue(!base.composedPreview.argb.contentEquals(frame.composedPreview.argb))
+        assertArrayEquals(originalBytes, bytes())
+        val full = repository.setPreviewSamples(original.projectId, frame.previewSamples)
+        assertArrayEquals(full.composedPreview.argb, frame.composedPreview.argb)
+        assertEquals(full.canvasWidgets.map { it.sampledBounds }, frame.canvasWidgets.map { it.sampledBounds })
+    }
+
     @Test fun replacingWeatherFrameUpdatesOnlyTheSharedRasterAndSurvivesReopening() = runBlocking {
         var snapshot = repository.openPackage(face("00106"))
         val sprite = snapshot.widgets.first { it.sequenceId == 69 && it.frameCount == 24 }

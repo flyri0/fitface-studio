@@ -43,9 +43,10 @@ internal fun SpriteFramesDialog(
     }
     val frames = editor.frames
     val frame = frames?.getOrNull(index)
+    val hand = editor.target.isHand
     AlertDialog(
         onDismissRequest = { if (!isWorking) onDismiss() },
-        title = { Text(stringResource(R.string.editor_sprite_frames)) },
+        title = { Text(stringResource(if (hand) R.string.editor_hand_image else R.string.editor_sprite_frames)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -55,24 +56,28 @@ internal fun SpriteFramesDialog(
                 editor.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (frames != null && frame != null) {
                     scopeLabel?.let { Text(stringResource(R.string.editor_sprite_frames_scope, it)) }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(frames, key = { it.index }) { choice ->
-                            FilterChip(
-                                selected = index == choice.index,
-                                onClick = { index = choice.index },
-                                enabled = !isWorking,
-                                label = { Text(stringResource(R.string.editor_sprite_frame, choice.index + 1)) },
-                                leadingIcon = { Image(choice.preview.rememberBitmap(), null, Modifier.size(24.dp)) },
-                            )
+                    if (!hand) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(frames, key = { it.index }) { choice ->
+                                FilterChip(
+                                    selected = index == choice.index,
+                                    onClick = { index = choice.index },
+                                    enabled = !isWorking,
+                                    label = { Text(stringResource(R.string.editor_sprite_frame, choice.index + 1)) },
+                                    leadingIcon = { Image(choice.preview.rememberBitmap(), null, Modifier.size(24.dp)) },
+                                )
+                            }
                         }
                     }
                     Image(
                         frame.preview.rememberBitmap(),
-                        contentDescription = stringResource(R.string.editor_sprite_frame, index + 1),
+                        contentDescription = if (hand) stringResource(R.string.editor_hand_image)
+                            else stringResource(R.string.editor_sprite_frame, index + 1),
                         modifier = Modifier.align(Alignment.CenterHorizontally).size(104.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
-                    Text(stringResource(R.string.editor_sprite_frame_resolution, frame.originalWidth, frame.originalHeight))
+                    val resolution = if (hand) R.string.editor_hand_image_resolution else R.string.editor_sprite_frame_resolution
+                    Text(stringResource(resolution, frame.originalWidth, frame.originalHeight))
                     if (frame.linkedIndices.isNotEmpty()) {
                         Text(stringResource(R.string.editor_sprite_frames_linked,
                             frame.linkedIndices.joinToString(", ") { (it + 1).toString() }))
@@ -81,7 +86,7 @@ internal fun SpriteFramesDialog(
                     if (frame.opaque) Text(stringResource(R.string.editor_sprite_frames_opaque))
                     if (frame.edited) {
                         TextButton(onClick = { onChange(index, null) }, enabled = !isWorking) {
-                            Text(stringResource(R.string.editor_sprite_frame_restore))
+                            Text(stringResource(if (hand) R.string.editor_hand_image_restore else R.string.editor_sprite_frame_restore))
                         }
                     }
                 }

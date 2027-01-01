@@ -3,8 +3,8 @@ package dev.fitface.studio.core.format
 /** Frame table order is the Sprite's live-reading order. Several positions can name one raster. */
 object SpriteFrameArtwork {
     fun images(entry: ContainerEntry, record: WidgetRecord): List<ImageRecord> {
-        require(record.widgetType == WIDGET_SPRITE)
-        return FaceRecordParser.imagePointerFields(record, FaceRecordParser.imagesByRelativeOffset(entry)).map { it.image }
+        require(record.widgetType == WIDGET_SPRITE || record.widgetType == WIDGET_HAND)
+        return FaceRecordParser.resourceImages(entry, record)
     }
 
     fun imagesUsedByOtherWidgets(entry: ContainerEntry, index: Int): Set<Int> {

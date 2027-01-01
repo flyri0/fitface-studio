@@ -21,6 +21,7 @@ import dev.fitface.studio.core.model.animationStepThatFits
 import dev.fitface.studio.core.model.movingBackgroundBounds
 import dev.fitface.studio.core.model.EditorSnapshot
 import dev.fitface.studio.core.model.PreviewSamples
+import dev.fitface.studio.core.model.WidgetCategory
 import dev.fitface.studio.core.model.EditorVariant
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
@@ -2201,9 +2202,9 @@ class EditorViewModel @Inject constructor(
         if (current.isWorking || current.multiSelection.isNotEmpty()) return
         val snapshot = current.snapshot ?: return
         val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
-        if ((widget.frameCount ?: 0) == 0) return
+        if (!widget.canReplaceArtwork) return
         val target = SpriteFrameTarget(snapshot.projectId, snapshot.selectedVariant.basename,
-            widget.globalIndex, widget.sequenceId, widget.x, widget.y)
+            widget.globalIndex, widget.sequenceId, widget.x, widget.y, isHand = widget.category == WidgetCategory.HAND)
         mutableState.value = current.copy(spriteFrames = SpriteFramesState(target))
         loadSpriteFrames(target)
     }
@@ -2404,6 +2405,18 @@ class EditorViewModel @Inject constructor(
      * from the vendor's smaller `preview.bin` render, so every pass that resamples
      * them softens the result a little further.
      */
+    suspend fun renderPreviewClock(snapshot: EditorSnapshot, elapsedSeconds: Long): EditorSnapshot? {
+        if (mutableState.value.snapshot !== snapshot) return null
+        return try {
+            repository.renderPreviewClock(snapshot, elapsedSeconds)
+                ?.takeIf { mutableState.value.snapshot === snapshot && !mutableState.value.isWorking }
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            if (mutableState.value.snapshot === snapshot && !mutableState.value.isWorking) showFailure(failure)
+            null
+        }
+    }
+
     fun setPreviewSamples(samples: PreviewSamples) {
         val state = mutableState.value
         val snapshot = state.snapshot ?: return

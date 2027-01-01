@@ -7,6 +7,7 @@ data class SpriteFrameTarget(
     val sequenceId: Int,
     val x: Int,
     val y: Int,
+    val isHand: Boolean = false,
 )
 
 data class SpriteFrame(
