@@ -978,6 +978,7 @@ enum class EditKind {
     HAND_SWEEP,
     IMAGE_BLINK,
     HAND_PIVOT,
+    ADD_SPRITE,
 }
 
 data class EditorSnapshot(
@@ -1654,6 +1655,10 @@ interface WatchFaceRepository {
 
     suspend fun spriteFrames(target: SpriteFrameTarget): List<SpriteFrame> =
         throw UnsupportedOperationException("Sprite frame editing is unavailable")
+
+    suspend fun addSprite(projectId: Long, variant: String, source: SpriteSource,
+        imageUris: List<String>, maxSide: Int): EditorSnapshot =
+        throw UnsupportedOperationException("Creating sprites is unavailable")
 
     suspend fun setSpriteFrame(target: SpriteFrameTarget, frameIndex: Int, imageUri: String?): EditorSnapshot =
         throw UnsupportedOperationException("Sprite frame editing is unavailable")

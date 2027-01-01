@@ -18,6 +18,9 @@ enum class AddedWidgetKind {
      * background is, and recognised from its record.
      */
     MOVING_PICTURE,
+
+    /** An image table driven by a firmware reading. */
+    SPRITE,
 }
 
 enum class PictureSizePreset { ORIGINAL, SMALL, MEDIUM, LARGE, FULL }

@@ -21,6 +21,7 @@ import dev.fitface.studio.core.model.PictureSizePreset
 import dev.fitface.studio.core.model.PreviewMetric
 import dev.fitface.studio.core.model.PreviewSamples
 import dev.fitface.studio.core.model.SpriteFrameTarget
+import dev.fitface.studio.core.model.SpriteSource
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
 import dev.fitface.studio.core.model.pictureAddedBytes
@@ -120,6 +121,51 @@ class PictureWidgetRepositoryTest {
         val size = prepared.sizes.single { it.preset == preset }
         return repository.addPicture(prepared.handle, s.projectId, s.selectedVariant.basename, size.percent,
             x ?: (256 - size.width) / 2, y ?: (402 - size.height) / 2, tint)
+    }
+
+    @Test fun creatingAWeekdaySpriteSelectsAllSevenFramesAndPersistsWithTheirArtwork() = runBlocking {
+        val base = repository.openPackage(face("00011"))
+        val variant = base.selectedVariant.basename
+        val previous = bytes()
+        val source = SpriteSource.WEEKDAY
+        val inputs = (0 until source.frameCount).map { slot ->
+            png(24, 12, 0xFF000000.toInt() or (slot * 32 shl 16), clearQuarter = false)
+        }
+        val added = repository.addSprite(base.projectId, variant, source, inputs, 128)
+        val widget = added.widgets.last()
+        assertEquals(AddedWidgetKind.SPRITE, widget.addedKind)
+        assertEquals(listOf(17), widget.readingSources)
+        assertEquals(7, widget.frameCount)
+        assertEquals(EditKind.ADD_SPRITE, added.undoKind)
+        val target = SpriteFrameTarget(added.projectId, variant, widget.globalIndex, widget.sequenceId, widget.x, widget.y)
+        val frames = repository.spriteFrames(target)
+        assertEquals(7, frames.map { it.preview.argb.first() }.distinct().size)
+        val monday = java.time.LocalDateTime.of(2027, 1, 4, 10, 8)
+        frames.forEach { frame ->
+            val view = repository.setPreviewSamples(added.projectId, PreviewSamples(clock = monday.plusDays(frame.index.toLong())))
+            assertArrayEquals(frame.preview.argb, view.widgetImageLayers.single { it.globalIndex == widget.globalIndex }.frame.argb)
+        }
+        repository.undo()
+        assertArrayEquals(previous, bytes())
+        repository.redo()
+        repository = repository()
+        val reopened = repository.openProject(base.projectId)
+        assertEquals(AddedWidgetKind.SPRITE, reopened.widgets.last().addedKind)
+        val replaced = repository.setSpriteFrame(target, 0, png(24, 12, red, clearQuarter = false))
+        assertEquals(EditKind.SPRITE_FRAME, replaced.undoKind)
+        assertEquals(red, repository.spriteFrames(target).first().preview.argb.first())
+        repository = repository()
+        val reopenedWithReplacement = repository.openProject(base.projectId)
+        assertEquals(AddedWidgetKind.SPRITE, reopenedWithReplacement.widgets.last().addedKind)
+        assertTrue(repository.spriteFrames(target).first().edited)
+        val archive = File(context.cacheDir, "weekday-project.zip").apply { createNewFile() }
+        val uri = Uri.fromFile(archive).toString()
+        repository.exportProject(base.projectId, uri)
+        val imported = repository.importProject(uri)
+        val importedSprite = repository.openProject(imported.id).widgets.last()
+        assertEquals(AddedWidgetKind.SPRITE, importedSprite.addedKind)
+        assertEquals(listOf(source.id), importedSprite.readingSources)
+        assertTrue(repository.spriteFrames(target.copy(projectId = imported.id)).first().edited)
     }
 
     @Test fun sampleReadingsRedrawValuesAndSpriteFramesWithoutChangingTheProject() = runBlocking {

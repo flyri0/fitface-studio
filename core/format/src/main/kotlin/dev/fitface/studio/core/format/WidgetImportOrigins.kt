@@ -1,6 +1,7 @@
 package dev.fitface.studio.core.format
 
 import dev.fitface.studio.core.model.AddedWidgetKind
+import dev.fitface.studio.core.model.SpriteSource
 import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.serialization.Serializable
@@ -35,8 +36,9 @@ data class WidgetImportOrigins(
 ) {
     fun indices(variant: String) = widgets.filter { it.variant == variant }.flatMap { it.indices }.toSet()
 
-    /** Whether any of this artwork was made by the editor, which needs checkpoint schema 5. */
+    /** Whether any of this artwork was made by the editor, which needs at least checkpoint schema 5. */
     val hasPictures: Boolean get() = widgets.any { it.kind != AddedWidgetKind.DONOR }
+    val hasSprites: Boolean get() = widgets.any { it.kind == AddedWidgetKind.SPRITE }
     fun find(variant: String, index: Int) = widgets.singleOrNull { it.variant == variant && index in it.indices }
     fun renumber(variant: String, mapping: (Int) -> Int?) = copy(widgets = widgets.map { origin ->
         if (origin.variant != variant) origin else origin.copy(indices = origin.indices.mapNotNull(mapping))
@@ -95,11 +97,17 @@ data class WidgetImportOrigins(
             require(record.liveAlignment?.targetGlobalIndex?.let { it != WidgetImporter.ROOT_TARGET } != true) {
                 "Imported placement is not independent of the donor."
             }
-            if (origin.kind != AddedWidgetKind.DONOR) {
+            if (origin.kind == AddedWidgetKind.PICTURE) {
                 val placed = record.liveAlignment
                 require(record.widgetType == WIDGET_STATIC && placed?.code == 0 &&
                     placed.targetGlobalIndex == WidgetImporter.ROOT_TARGET) {
                     "An added picture is not one Static placed on the panel."
+                }
+            }
+            if (origin.kind == AddedWidgetKind.SPRITE) {
+                val source = SpriteSource.forId(record.sourceId)
+                require(record.widgetType == WIDGET_SPRITE && source != null && record.frameCount == source.frameCount) {
+                    "An added sprite has an invalid reading or frame table."
                 }
             }
             FaceRecordParser.imagePointerFields(record, FaceRecordParser.imagesByRelativeOffset(baseline))

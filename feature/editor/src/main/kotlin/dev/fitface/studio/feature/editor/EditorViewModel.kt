@@ -53,6 +53,7 @@ import dev.fitface.studio.core.model.HandPivot
 import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.SpriteFrame
 import dev.fitface.studio.core.model.SpriteFrameTarget
+import dev.fitface.studio.core.model.SpriteSource
 import dev.fitface.studio.core.model.WidgetResizeStepPercent
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
@@ -325,6 +326,18 @@ data class HandPivotState(
     val error: String? = null,
 )
 
+data class SpriteImageFile(val uri: String, val name: String)
+
+data class SpriteDraft(
+    val projectId: Long,
+    val variant: String,
+    val source: SpriteSource = SpriteSource.WEEKDAY,
+    val files: Map<Int, SpriteImageFile> = emptyMap(),
+    val maxSide: String = "128",
+    val wrongBatchSize: Boolean = false,
+    val error: String? = null,
+)
+
 data class EditorUiState(
     val snapshot: EditorSnapshot? = null,
     val isWorking: Boolean = true,
@@ -422,6 +435,7 @@ data class EditorUiState(
     val error: UserMessage? = null,
     val spriteFrames: SpriteFramesState? = null,
     val handPivotEditor: HandPivotState? = null,
+    val spriteDraft: SpriteDraft? = null,
     val capacity: dev.fitface.studio.core.model.ContainerCapacity? = null,
     /** The pasteable report, non-null while the dialog is open. */
     val diagnosticsReport: String? = null,
@@ -2204,6 +2218,67 @@ class EditorViewModel @Inject constructor(
             repository.reorderWidget(snapshot.selectedVariant.basename, widget.globalIndex, widget.type,
                 widget.sequenceId, widget.x, widget.y, destination)
         }
+    }
+
+    fun startSprite() {
+        val state = mutableState.value
+        val snapshot = state.snapshot ?: return
+        if (state.isWorking || state.directInstall.isActive) return
+        mutableState.value = state.copy(spriteDraft = SpriteDraft(snapshot.projectId, snapshot.selectedVariant.basename))
+    }
+
+    fun chooseSpriteSource(source: SpriteSource) = updateSpriteDraft { draft ->
+        if (source == draft.source) draft else draft.copy(
+            source = source, files = emptyMap(), wrongBatchSize = false, error = null,
+        )
+    }
+
+    fun setSpriteMaxSide(value: String) = updateSpriteDraft { it.copy(maxSide = value.take(3), error = null) }
+
+    fun assignSpriteFrames(source: SpriteSource, slot: Int?, files: List<SpriteImageFile>) = updateSpriteDraft { draft ->
+        if (source != draft.source || files.isEmpty()) return@updateSpriteDraft draft
+        if (slot != null) {
+            if (slot !in 0 until source.frameCount) return@updateSpriteDraft draft
+            draft.copy(files = draft.files + (slot to files.single()), wrongBatchSize = false, error = null)
+        } else if (files.size != source.frameCount) {
+            draft.copy(wrongBatchSize = true, error = null)
+        } else {
+            val ordered = files.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, SpriteImageFile::name))
+            draft.copy(files = ordered.withIndex().associate { it.index to it.value }, wrongBatchSize = false, error = null)
+        }
+    }
+
+    private fun updateSpriteDraft(change: (SpriteDraft) -> SpriteDraft) {
+        val state = mutableState.value
+        val draft = state.spriteDraft ?: return
+        if (!state.isWorking) mutableState.value = state.copy(spriteDraft = change(draft))
+    }
+
+    fun closeSpriteDraft() {
+        val state = mutableState.value
+        if (!state.isWorking) mutableState.value = state.copy(spriteDraft = null)
+    }
+
+    fun addSprite() {
+        val state = mutableState.value
+        val draft = state.spriteDraft ?: return
+        val maxSide = draft.maxSide.toIntOrNull()?.takeIf { it in 16..402 } ?: return
+        if (state.isWorking || state.directInstall.isActive || draft.files.size != draft.source.frameCount) return
+        val uris = (0 until draft.source.frameCount).map { draft.files.getValue(it).uri }
+        operate(
+            onSuccess = {
+                it.copy(
+                    spriteDraft = null,
+                    selectedWidgetIndex = it.snapshot?.widgets?.lastOrNull()?.globalIndex,
+                    multiSelection = emptyList(),
+                    pictureAdded = PictureAdded(messageIds.incrementAndGet()),
+                )
+            },
+            onFailure = { failure ->
+                showFailure(failure)
+                mutableState.value = mutableState.value.copy(spriteDraft = draft.copy(error = operationMessage(failure)))
+            },
+        ) { repository.addSprite(draft.projectId, draft.variant, draft.source, uris, maxSide) }
     }
 
     fun openSelectedSpriteFrames() {

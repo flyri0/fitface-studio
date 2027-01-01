@@ -43,6 +43,7 @@ import dev.fitface.studio.core.format.FaceResources
 import dev.fitface.studio.core.format.FontSlots
 import dev.fitface.studio.core.format.LegacyFontBindings
 import dev.fitface.studio.core.format.SpriteFrameArtwork
+import dev.fitface.studio.core.format.SpriteWidget
 import dev.fitface.studio.core.format.Fit3Apk
 import dev.fitface.studio.core.format.Fit3Container
 import dev.fitface.studio.core.format.Fit3FormatException
@@ -91,6 +92,7 @@ import dev.fitface.studio.core.model.ClockPart
 import dev.fitface.studio.core.model.WidgetFont
 import dev.fitface.studio.core.model.SpriteFrame
 import dev.fitface.studio.core.model.SpriteFrameTarget
+import dev.fitface.studio.core.model.SpriteSource
 import dev.fitface.studio.core.model.TextPicture
 import dev.fitface.studio.core.model.TextProblem
 import dev.fitface.studio.core.model.WidgetLabel
@@ -2325,6 +2327,35 @@ class WatchFaceRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun addSprite(
+        projectId: Long,
+        variant: String,
+        source: SpriteSource,
+        imageUris: List<String>,
+        maxSide: Int,
+    ): EditorSnapshot = withContext(Dispatchers.Default) {
+        require(imageUris.size == source.frameCount && maxSide in 16..402)
+        mutex.withLock {
+            val panel = pictureTarget(projectId, variant)
+            val current = requireSession()
+            val frames = withContext(Dispatchers.IO) {
+                val (firstWidth, firstHeight) = imageSource.uprightSize(imageUris.first())
+                val (width, height) = pictureBaselineSize(firstWidth, firstHeight,
+                    minOf(panel.width, maxSide), minOf(panel.height, maxSide + 1))
+                val pixels = imageUris.map { uri ->
+                    currentCoroutineContext().ensureActive()
+                    imageSource.decodeScaled(uri, width, height)
+                }
+                Triple(width, height, pixels)
+            }
+            val (width, height, pixels) = frames
+            val result = SpriteWidget.insert(current.currentContainer, variant, source, width, height, pixels)
+            val origins = current.originsWith("", variant, result, AddedWidgetKind.SPRITE)
+            commit(current, result.edit.container, result.edit.audit("Sprite added to $variant (source ${source.id})"),
+                variant, importOrigins = origins, kind = EditKind.ADD_SPRITE)
+        }
+    }
+
     override suspend fun setSpriteFrame(
         target: SpriteFrameTarget,
         frameIndex: Int,
@@ -2702,6 +2733,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
             }
             val what = when {
                 imported?.kind == AddedWidgetKind.PICTURE -> "Picture"
+                imported?.kind == AddedWidgetKind.SPRITE -> "Sprite"
                 imported != null -> "Imported widget"
                 identity?.duplicate == true -> "Duplicate widget"
                 else -> "Widget"
@@ -3288,6 +3320,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
     // font is 6 for the same reason: dropped, the next resize would draw the old digits back.
     private fun storedState(current: Session) = StoredSessionState(
         schema = when {
+            current.importOrigins?.hasSprites == true -> 9
             !current.identities().spriteFrames.isNullOrEmpty() -> 8
             !current.identities().artworkTints.isNullOrEmpty() -> 7
             !current.identities().artworkFonts.isNullOrEmpty() -> 6
@@ -4626,7 +4659,8 @@ private data class StoredSessionState(
 ) {
     /**
      * Whether what each schema adds is there, and only there: 2 an import table, 3 the
-     * lineage, 4 an artwork turn, 5 an added picture, 6 a clock font, 7 an artwork tint.
+     * lineage, 4 an artwork turn, 5 an added picture, 6 a clock font, 7 an artwork tint,
+     * 8 a replacement frame and 9 a newly created sprite.
      */
     fun isConsistent(): Boolean =
         (schema != 2 || importOrigins != null) &&
@@ -4638,11 +4672,13 @@ private data class StoredSessionState(
             (lineage?.artworkFonts == null || schema >= 6) &&
             (schema != 7 || lineage?.artworkTints != null) &&
             (lineage?.artworkTints == null || schema >= 7) &&
-            (schema >= 8) == (lineage?.spriteFrames != null)
+            (schema != 8 || lineage?.spriteFrames != null) &&
+            (lineage?.spriteFrames == null || schema >= 8) &&
+            (schema >= 9) == (importOrigins?.hasSprites == true)
 
     companion object {
         /** The newest session schema this build writes and reads. */
-        const val NEWEST = 8
+        const val NEWEST = 9
     }
 }
 
