@@ -625,6 +625,14 @@ is a valid image-section offset. The counts are self-evidently right:
 A digit sprite is a frame table, not an atlas: each frame is a separate 50 × 90
 image record.
 
+**Edit sprite frames** shows the table in slot order and replaces the raster referenced by
+the chosen slot in the selected variant. It keeps the reading source, count, slot mapping,
+format and geometry. Multiple slots or widgets that point at the same raster share the
+replacement. PNG, JPEG and WebP images are scaled to the original raster's dimensions.
+RGB565 uses black behind transparency, RGB565+A preserves alpha, and Indexed8 reserves a
+transparent palette entry where needed. The editor stores the replacement samples by
+original raster so they survive resizing, rotation, and reopening.
+
 ### Pair: `+0x20` is an alignment code — **proven, 9/9 in `00106`**
 
 Mode 1 always accompanies a non-negative `x`; mode 3 always accompanies a

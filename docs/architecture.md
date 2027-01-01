@@ -340,6 +340,13 @@ Each entry carries the colour and original frame indices. `Session.pristineWidge
 combines the tint with any saved clock font before redrawing, resizing or turning the
 artwork. Removing the last tint returns to the schema required by the remaining edits.
 
+Schema 8 stores `SessionLineage.spriteFrames`, keyed by artwork and original image
+index. The samples are compressed in the original raster format. The renderer applies
+them over any clock font and before any tint, and a frame edit redraws only the selected
+live raster. A pre-lineage project that overwrote a numbered font binding gets its
+original bindings back on the first save, with its modified fonts assigned to separate
+slots and their widget references redirected.
+
 Schema 6 is any earlier schema plus `SessionLineage.artworkFonts`: a clock drawn in
 another font ([format](bin-format.md#drawing-the-clock-in-another-font)), keyed by artwork
 like a turn, holding each original frame's glyph coverage and colour. It is the artwork's
@@ -386,7 +393,7 @@ those names earlier, but neither behaviour is the containment mechanism.
 | Unopenable pristine container | Same validation/error funnel as package download |
 | Invalid/oversized edited container | Must remain deliverable under the 4 MiB limit |
 | Foreign entry paths | Schema 1: exact original list; schema 2: original paths in order plus bounded validated font additions; schema 3: declared ordered style survivors and validated shared-resource closure |
-| Missing/inconsistent provenance | Schema 2 requires donor origins. Schema 3 also requires complete native identities and the original digest. Schema 4 requires a saved artwork turn, schema 5 a picture origin, schema 6 a clock font, and schema 7 artwork tints naming existing original frames. |
+| Missing/inconsistent provenance | Schema 2 requires donor origins. Schema 3 also requires complete native identities and the original digest. Schema 4 requires a saved artwork turn, schema 5 a picture origin, schema 6 a clock font, schema 7 artwork tints, and schema 8 replacement samples matching existing source images. |
 
 Clamp manifest strings; an invalid selected-style name becomes no saved selection.
 After validation, creation uses the row/files cleanup contract above. Failed import

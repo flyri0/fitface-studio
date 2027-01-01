@@ -245,6 +245,16 @@
     <string name="editor_selection_stopped_colour">Recoloured %1$d of %2$d, then stopped: %3$s</string>
     <string name="editor_cancel">@string/ui_cancel</string>
     <string name="editor_composite_font">composite font</string>
+    <string name="editor_edit_kind_sprite_frame">sprite frame</string>
+    <string name="editor_sprite_frames">Edit sprite frames</string>
+    <string name="editor_sprite_frame">Frame %1$d</string>
+    <string name="editor_sprite_frames_scope">Applies to %1$s</string>
+    <string name="editor_sprite_frames_linked">Also changes frames %1$s.</string>
+    <string name="editor_sprite_frames_shared">Other widgets also use this frame.</string>
+    <string name="editor_sprite_frames_opaque">Transparent areas in a replacement are filled with black.</string>
+    <string name="editor_sprite_frame_restore">Restore frame</string>
+    <string name="editor_sprite_frame_replace">Replace image</string>
+    <string name="editor_sprite_frames_done">Done</string>
     <string name="editor_composite_font_heading">Firmware font</string>
     <string name="editor_composite_font_change">Change firmware font</string>
     <string name="editor_composite_font_short">Font</string>

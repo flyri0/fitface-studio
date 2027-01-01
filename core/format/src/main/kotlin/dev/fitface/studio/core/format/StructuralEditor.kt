@@ -801,7 +801,14 @@ object StructuralEditor {
     }
 
     /** One widget whose artwork [redrawArtwork] draws again, from [pristine], at its present [turn]. */
-    data class ArtworkRedraw(val variant: String, val globalIndex: Int, val pristine: WidgetPristine, val turn: Int = 0)
+    data class ArtworkRedraw(
+        val variant: String,
+        val globalIndex: Int,
+        val pristine: WidgetPristine,
+        val turn: Int = 0,
+        /** If present, copy back only these live image records. */
+        val frameIndices: Set<Int>? = null,
+    )
 
     /**
      * Draws each widget's pool again from its originals, at the size and turn it has now — what a
@@ -825,7 +832,13 @@ object StructuralEditor {
                     else turnedPoolEntry(entry, redraw.pristine.entry, target, redraw.pristine.sources,
                         redraw.turn, redraw.turn, requested = null, keepCentre = false, redraw = true)
                 if (data.size != entry.data.size) throw Fit3FormatException("a redraw changed the style's length")
-                entry = entry.copy(data = data, size = data.size)
+                val selectedFrames = redraw.frameIndices
+                val payload = if (selectedFrames == null) data else entry.data.copyOf().also { kept ->
+                    FaceRecordParser.scanImages(entry).filter { it.index in selectedFrames }.forEach { image ->
+                        data.copyInto(kept, image.pixelOffset, image.pixelOffset, image.pixelOffset + image.pixelDataSize)
+                    }
+                }
+                entry = entry.copy(data = payload, size = payload.size)
             }
             replacements[entry.index] = entry.data
         }

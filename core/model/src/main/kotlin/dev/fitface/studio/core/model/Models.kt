@@ -956,6 +956,7 @@ enum class EditKind {
     /** The clock's pictures redrawn in another font, or back in their own. */
     CLOCK_FONT,
     COMPOSITE_FONT,
+    SPRITE_FRAME,
 }
 
 data class EditorSnapshot(
@@ -1628,6 +1629,12 @@ interface WatchFaceRepository {
     suspend fun setCompositeFont(styleName: String, globalIndex: Int, sequenceId: Int,
         x: Int, y: Int, font: CompositeFont, applyToAllStyles: Boolean): EditorSnapshot =
         throw UnsupportedOperationException("Composite font editing is unavailable")
+
+    suspend fun spriteFrames(target: SpriteFrameTarget): List<SpriteFrame> =
+        throw UnsupportedOperationException("Sprite frame editing is unavailable")
+
+    suspend fun setSpriteFrame(target: SpriteFrameTarget, frameIndex: Int, imageUri: String?): EditorSnapshot =
+        throw UnsupportedOperationException("Sprite frame editing is unavailable")
 
     suspend fun resizeBackground(width: Int, height: Int): EditorSnapshot
 

@@ -27,9 +27,9 @@ object PictureWidget {
      * `IMAGE_RGB565_ALPHA`. A fully transparent pixel stores black, as every transparent
      * pixel in the catalogue does, and colour is rounded to 5/6/5 bits.
      */
-    fun imageRecord(width: Int, height: Int, argb: IntArray): ByteArray {
+    fun imageRecord(width: Int, height: Int, argb: IntArray, forceAlpha: Boolean = false): ByteArray {
         require(width > 0 && height > 0 && argb.size == width * height) { "picture pixels must match its size" }
-        val opaque = argb.all { it ushr 24 == 0xFF }
+        val opaque = !forceAlpha && argb.all { it ushr 24 == 0xFF }
         val bytesPerPixel = if (opaque) 2 else 3
         val samples = ByteArray(argb.size * bytesPerPixel)
         argb.forEachIndexed { index, color ->

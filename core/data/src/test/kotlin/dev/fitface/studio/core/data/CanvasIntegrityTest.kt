@@ -12,6 +12,8 @@ import dev.fitface.studio.core.format.WidgetPristine
 import org.junit.Assert.assertEquals
 import dev.fitface.studio.core.format.Fit3Container
 import dev.fitface.studio.core.format.StructuralEditor
+import dev.fitface.studio.core.format.SpriteFrameArtwork
+import dev.fitface.studio.core.format.WidgetPreviewSample
 import dev.fitface.studio.core.model.PreviewFrame
 import dev.fitface.studio.core.model.CompositeFont
 import dev.fitface.studio.core.model.WidgetGuide
@@ -81,6 +83,34 @@ class CanvasIntegrityTest {
         ).composed.argb
         assertTrue(!render(source, style).contentEquals(render(changed, style)))
         org.junit.Assert.assertArrayEquals(render(source, "aod.bin"), render(changed, "aod.bin"))
+    }
+
+    @Test fun replacingTheSampleWeatherFrameChangesItsOwnCanvasPixels() {
+        val path = containers.singleOrNull { it.fileName.toString() == "SM-R390_00106_256x402.bin" }
+        assumeTrue("needs catalogue face 00106", path != null)
+        val source = Fit3Container.parse(Files.readAllBytes(requireNotNull(path)))
+        val variant = "style0.bin"
+        val entry = source.entryByBasename(variant)
+        val sprite = FaceRecordParser.scanWidgets(entry).single { it.sourceId == 69 && it.widgetType == 3 }
+        val guide = FaceRecordParser.widgetGuides(entry).single { it.globalIndex == sprite.globalIndex }
+        val frames = SpriteFrameArtwork.images(entry, sprite)
+        val sample = frames[WidgetPreviewSample.spriteFrame(sprite.sourceId, frames.size)]
+        val replacement = SpriteFrameArtwork.encode(sample, IntArray(sample.width * sample.height) { 0xFFFF00FF.toInt() })
+        val pristine = WidgetPristine(SpriteFrameArtwork.overlay(entry, mapOf(sample.index to replacement)),
+            FaceRecordParser.scanWidgets(entry).associate { it.globalIndex to it.globalIndex })
+        val edit = StructuralEditor.redrawArtwork(source, listOf(
+            StructuralEditor.ArtworkRedraw(variant, sprite.globalIndex, pristine, frameIndices = setOf(sample.index)),
+        ))
+        fun render(container: Fit3Container) = WidgetPreviewComposer.compose(container.entryByBasename(variant),
+            container.entries, WidgetTextRasterizer::render).composed
+        val before = render(source)
+        val after = render(edit.container)
+        val differences = before.argb.indices.filter { before.argb[it] != after.argb[it] }
+        assertTrue(differences.isNotEmpty())
+        assertTrue(differences.all {
+            it % before.width in guide.drawLeft until guide.drawLeft + guide.width &&
+                it / before.width in guide.drawTop until guide.drawTop + guide.height
+        })
     }
 
     @Test fun deletingFirstAndMiddleStylesPreservesEverySurvivorsCurrentResourceRender() {

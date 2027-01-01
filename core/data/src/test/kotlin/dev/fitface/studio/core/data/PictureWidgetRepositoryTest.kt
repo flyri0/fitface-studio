@@ -6,12 +6,16 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.fitface.studio.core.data.db.FitFaceDatabase
+import dev.fitface.studio.core.format.FaceRecordParser
+import dev.fitface.studio.core.format.Fit3Container
+import dev.fitface.studio.core.format.FontBinding
 import dev.fitface.studio.core.model.AddedWidgetKind
 import dev.fitface.studio.core.model.DiagnosticsLog
 import dev.fitface.studio.core.model.EditKind
 import dev.fitface.studio.core.model.EditorSnapshot
 import dev.fitface.studio.core.model.FacePackage
 import dev.fitface.studio.core.model.PictureSizePreset
+import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.ImageFit
 import dev.fitface.studio.core.model.ImagePlacement
 import dev.fitface.studio.core.model.pictureAddedBytes
@@ -109,6 +113,55 @@ class PictureWidgetRepositoryTest {
         val size = prepared.sizes.single { it.preset == preset }
         return repository.addPicture(prepared.handle, s.projectId, s.selectedVariant.basename, size.percent,
             x ?: (256 - size.width) / 2, y ?: (402 - size.height) / 2, tint)
+    }
+
+    @Test fun replacingWeatherFrameUpdatesOnlyTheSharedRasterAndSurvivesReopening() = runBlocking {
+        var snapshot = repository.openPackage(face("00106"))
+        val sprite = snapshot.widgets.first { it.sequenceId == 69 && it.frameCount == 24 }
+        val target = SpriteFrameTarget(snapshot.projectId, snapshot.selectedVariant.basename,
+            sprite.globalIndex, sprite.sequenceId, sprite.x, sprite.y)
+        val original = repository.spriteFrames(target)
+        val chosen = original.first { it.linkedIndices.isNotEmpty() }
+        val linked = chosen.linkedIndices + chosen.index
+        val source = Fit3Container.parse(bytes())
+        snapshot = repository.setSpriteFrame(target, chosen.index, png(32, 28, red, clearQuarter = false))
+        assertEquals(EditKind.SPRITE_FRAME, snapshot.undoKind)
+        val edited = Fit3Container.parse(bytes())
+        assertEquals(source.fileSize, edited.fileSize)
+        assertEquals(listOf(target.variant), snapshot.editedVariantNames.toList())
+        val result = repository.spriteFrames(target)
+        result.forEach { frame ->
+            if (frame.index in linked) {
+                assertTrue(frame.edited)
+                assertTrue(frame.preview.argb.all { it == red })
+            } else assertArrayEquals(original[frame.index].preview.argb, frame.preview.argb)
+        }
+        repository = repository()
+        repository.openProject(snapshot.projectId)
+        assertTrue(repository.spriteFrames(target)[chosen.index].edited)
+        repository.setSpriteFrame(target, chosen.index, null)
+        assertArrayEquals(source.toByteArray(), bytes())
+    }
+
+    @Test fun replacesOneSpriteFrameInTheLegacyWorldTimeArchive() = runBlocking {
+        val archive = root.resolve("SM-R390_00011_World-Time.zip")
+        assumeTrue("needs the legacy World Time archive", Files.isRegularFile(archive))
+        val imported = repository.importProject(Uri.fromFile(archive.toFile()).toString())
+        val snapshot = repository.openProject(imported.id)
+        val sprite = snapshot.widgets.first { it.sequenceId == 3 && it.frameCount == 10 }
+        val target = SpriteFrameTarget(snapshot.projectId, snapshot.selectedVariant.basename,
+            sprite.globalIndex, sprite.sequenceId, sprite.x, sprite.y)
+        val frames = repository.spriteFrames(target)
+        repository.setSpriteFrame(target, 8, png(40, 70, red, clearQuarter = false))
+        val edited = repository.spriteFrames(target)
+        assertTrue(edited[8].preview.argb.all { it == red })
+        edited.filter { it.index != 8 }.forEach { assertArrayEquals(frames[it.index].preview.argb, it.preview.argb) }
+        val editedContainer = Fit3Container.parse(bytes())
+        val clocks = FaceRecordParser.scanWidgets(editedContainer.entryByBasename(target.variant))
+        val date = clocks.single { it.widgetType == 13 }
+        val binding = FontBinding.parse(editedContainer.entryByBasename("font_${date.fontBindingIndex}.bin"))
+        assertEquals(15, binding.family)
+        assertEquals(32, binding.pixelSize)
     }
 
     @Test fun aPictureArrivesWhereItWasPlacedAndCostsWhatWasShown() = runBlocking {

@@ -47,6 +47,8 @@ import dev.fitface.studio.core.model.VariantKind
 import dev.fitface.studio.core.model.WatchFaceException
 import dev.fitface.studio.core.model.WidgetGuide
 import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.SpriteFrame
+import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.WidgetResizeStepPercent
 import dev.fitface.studio.core.model.drawLeft
 import dev.fitface.studio.core.model.drawTop
@@ -306,6 +308,12 @@ private sealed interface Refit {
 }
 
 
+data class SpriteFramesState(
+    val target: SpriteFrameTarget,
+    val frames: List<SpriteFrame>? = null,
+    val error: String? = null,
+)
+
 data class EditorUiState(
     val snapshot: EditorSnapshot? = null,
     val isWorking: Boolean = true,
@@ -401,6 +409,7 @@ data class EditorUiState(
     val pendingSetMove: List<WidgetMovePreview> = emptyList(),
     val directInstall: DirectInstallState = DirectInstallState(),
     val error: UserMessage? = null,
+    val spriteFrames: SpriteFramesState? = null,
     val capacity: dev.fitface.studio.core.model.ContainerCapacity? = null,
     /** The pasteable report, non-null while the dialog is open. */
     val diagnosticsReport: String? = null,
@@ -2185,6 +2194,60 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    fun openSelectedSpriteFrames() {
+        val current = mutableState.value
+        if (current.isWorking || current.multiSelection.isNotEmpty()) return
+        val snapshot = current.snapshot ?: return
+        val widget = snapshot.widgets.singleOrNull { it.globalIndex == current.selectedWidgetIndex } ?: return
+        if ((widget.frameCount ?: 0) == 0) return
+        val target = SpriteFrameTarget(snapshot.projectId, snapshot.selectedVariant.basename,
+            widget.globalIndex, widget.sequenceId, widget.x, widget.y)
+        mutableState.value = current.copy(spriteFrames = SpriteFramesState(target))
+        loadSpriteFrames(target)
+    }
+
+    private fun loadSpriteFrames(target: SpriteFrameTarget) {
+        viewModelScope.launch {
+            val result = runCatching { repository.spriteFrames(target) }
+            val failure = result.exceptionOrNull()
+            if (failure is CancellationException) throw failure
+            val now = mutableState.value
+            val editor = now.spriteFrames?.takeIf { it.target == target } ?: return@launch
+            mutableState.value = now.copy(spriteFrames = editor.copy(
+                frames = result.getOrNull() ?: editor.frames,
+                error = failure?.let(::operationMessage),
+            ))
+        }
+    }
+
+    fun closeSpriteFrames() {
+        if (!mutableState.value.isWorking) mutableState.value = mutableState.value.copy(spriteFrames = null)
+    }
+
+    fun setSpriteFrame(index: Int, imageUri: String?) {
+        val current = mutableState.value
+        val editor = current.spriteFrames ?: return
+        if (current.isWorking || editor.frames?.any { it.index == index } != true) return
+        mutableState.value = current.copy(spriteFrames = editor.copy(error = null))
+        var refreshed = editor
+        operate(
+            onSuccess = { it.copy(spriteFrames = refreshed) },
+            onFailure = { failure ->
+                showFailure(failure)
+                mutableState.value = mutableState.value.copy(spriteFrames = editor.copy(error = operationMessage(failure)))
+            },
+        ) {
+            val snapshot = repository.setSpriteFrame(editor.target, index, imageUri)
+            refreshed = try {
+                editor.copy(frames = repository.spriteFrames(editor.target), error = null)
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                editor.copy(error = operationMessage(failure))
+            }
+            snapshot
+        }
+    }
+
     fun setSelectedCompositeFont(font: CompositeFont) {
         val current = mutableState.value
         if (current.isWorking || current.multiSelection.isNotEmpty()) return
@@ -2392,6 +2455,7 @@ class EditorViewModel @Inject constructor(
 
     private fun operate(
         onSuccess: (EditorUiState) -> EditorUiState = { it },
+        onFailure: (Throwable) -> Unit = ::showFailure,
         block: suspend () -> EditorSnapshot,
     ) {
         viewModelScope.launch {
@@ -2432,7 +2496,7 @@ class EditorViewModel @Inject constructor(
                         ),
                     )
                 }
-                .onFailure(::showFailure)
+                .onFailure(onFailure)
             // The editor is idle again: a colour chosen while this saved goes in now.
             saveQueuedColours()
         }
@@ -2449,7 +2513,17 @@ class EditorViewModel @Inject constructor(
             (error as? WatchFaceException)?.technicalDetail,
             error,
         )
-        val text = when (error) {
+        mutableState.value = mutableState.value.copy(
+            isWorking = false,
+            pendingWidgetMove = null,
+            pendingSetMove = emptyList(),
+            capacity = error.containerCapacity(),
+            error = UserMessage(messageIds.incrementAndGet(), operationMessage(error)),
+        )
+    }
+
+    private fun operationMessage(error: Throwable): String =
+        when (error) {
             is WatchFaceException -> error.userMessage
             is SecurityException ->
                 "FitFace Studio no longer has permission to access that file. Choose it again."
@@ -2458,15 +2532,6 @@ class EditorViewModel @Inject constructor(
             else -> error.message?.takeIf(String::isNotBlank)
                 ?: "The operation could not be applied"
         }
-        mutableState.value = mutableState.value.copy(
-            isWorking = false,
-            pendingWidgetMove = null,
-            pendingSetMove = emptyList(),
-            capacity = error.containerCapacity(),
-            error = UserMessage(messageIds.incrementAndGet(), text),
-        )
-    }
-
     fun showDiagnostics() {
         viewModelScope.launch {
             val install = mutableState.value.directInstall

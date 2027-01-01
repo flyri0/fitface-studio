@@ -210,6 +210,10 @@ fun EditorRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    state.spriteFrames?.let { editor ->
+        SpriteFramesDialog(editor, state.snapshot?.selectedVariantLabel(), state.isWorking,
+            viewModel::closeSpriteFrames, viewModel::setSpriteFrame)
+    }
     val context = LocalContext.current
     // A multi-megabyte transfer outlasts a short screen timeout, and nobody has shown one
     // survives the phone locking part-way. Holding the screen on while the watch is
@@ -366,6 +370,7 @@ fun EditorRoute(
         onResizeWidget = viewModel::resizeSelectedWidget,
         onWidgetColor = viewModel::setSelectedWidgetColor,
         onCompositeFont = viewModel::setSelectedCompositeFont,
+        onSpriteFrames = viewModel::openSelectedSpriteFrames,
         onRotateWidget = viewModel::rotateSelectedWidget,
         onArrangeWidget = viewModel::arrangeSelectedWidget,
         onSyncThumbnail = viewModel::refreshThumbnail,
@@ -519,6 +524,7 @@ private fun EditorScreen(
     onResizeWidget: (Boolean) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
     onCompositeFont: (CompositeFont) -> Unit,
+    onSpriteFrames: () -> Unit,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onSyncThumbnail: () -> Unit,
@@ -714,6 +720,7 @@ private fun EditorScreen(
                         onResizeWidget = onResizeWidget,
                         onWidgetColor = onWidgetColor,
                         onCompositeFont = onCompositeFont,
+                        onSpriteFrames = onSpriteFrames,
                         onRotateWidget = onRotateWidget,
                         onArrangeWidget = onArrangeWidget,
                         onSyncThumbnail = onSyncThumbnail,
@@ -1271,6 +1278,7 @@ private fun EditorPageContent(
     onResizeWidget: (Boolean) -> Unit,
     onWidgetColor: (Int?, Long?) -> Unit,
     onCompositeFont: (CompositeFont) -> Unit,
+    onSpriteFrames: () -> Unit,
     onRotateWidget: (Int) -> Unit,
     onArrangeWidget: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onSyncThumbnail: () -> Unit,
@@ -1349,6 +1357,7 @@ private fun EditorPageContent(
             state, snapshot, selected, onNudgeWidget, onPlaceWidget, selection.onBeginNudge, onApplyAll, onRemoveWidget,
             onDuplicateWidget, onResizeWidget, { onWidgetColor(it, null) }, onRotateWidget, onArrangeWidget,
             onCompositeFont = onCompositeFont,
+            onSpriteFrames = onSpriteFrames,
             onDrawLabel = { pictures.onDrawLabel(); onNavigate(EditorPage.Widgets) },
             clock = ClockFontActions(
                 onOpen = { pictures.clock.onOpen(); onNavigate(EditorPage.Widgets) },
@@ -1667,6 +1676,7 @@ internal fun editKindLabel(kind: EditKind): String = stringResource(
         EditKind.TEXT_PICTURE -> R.string.editor_edit_kind_text_picture
         EditKind.CLOCK_FONT -> R.string.editor_edit_kind_clock_font
         EditKind.COMPOSITE_FONT -> R.string.editor_composite_font
+        EditKind.SPRITE_FRAME -> R.string.editor_edit_kind_sprite_frame
     },
 )
 
@@ -2961,6 +2971,7 @@ private fun InspectorWorkspace(
     onRotate: (Int) -> Unit,
     onArrange: (dev.fitface.studio.core.model.WidgetArrangement) -> Unit,
     onCompositeFont: (CompositeFont) -> Unit,
+    onSpriteFrames: () -> Unit,
     /** Draw the selected label in another font, on the Widgets page; see [EditorViewModel.startTextFromLabel]. */
     onDrawLabel: () -> Unit,
     /** The Font section of a clock digit; its [ClockFontActions.onOpen] goes to the Widgets page. */
@@ -3020,6 +3031,10 @@ private fun InspectorWorkspace(
         widget.compositeFont?.let { font ->
             CompositeFontControls(snapshot.selectedVariant.basename, widget.globalIndex, font,
                 !state.isWorking, onCompositeFont)
+        }
+        if ((widget.frameCount ?: 0) > 0) {
+            FitButton(stringResource(R.string.editor_sprite_frames), onSpriteFrames,
+                Modifier.fillMaxWidth(), !state.isWorking, style = FitButtonStyle.Secondary)
         }
         // Edits first, in the order they are reached for: this page is where a widget is
         // edited, not only where it is described.

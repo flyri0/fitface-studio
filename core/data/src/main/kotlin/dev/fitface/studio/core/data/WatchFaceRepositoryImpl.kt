@@ -39,6 +39,8 @@ import dev.fitface.studio.core.format.FaceEditor
 import dev.fitface.studio.core.format.FaceRecordParser
 import dev.fitface.studio.core.format.FaceResources
 import dev.fitface.studio.core.format.FontSlots
+import dev.fitface.studio.core.format.LegacyFontBindings
+import dev.fitface.studio.core.format.SpriteFrameArtwork
 import dev.fitface.studio.core.format.Fit3Apk
 import dev.fitface.studio.core.format.Fit3Container
 import dev.fitface.studio.core.format.Fit3FormatException
@@ -83,6 +85,8 @@ import dev.fitface.studio.core.model.ClockFontPreview
 import dev.fitface.studio.core.model.ClockFontRequest
 import dev.fitface.studio.core.model.ClockPart
 import dev.fitface.studio.core.model.CompositeFont
+import dev.fitface.studio.core.model.SpriteFrame
+import dev.fitface.studio.core.model.SpriteFrameTarget
 import dev.fitface.studio.core.model.TextPicture
 import dev.fitface.studio.core.model.TextProblem
 import dev.fitface.studio.core.model.WidgetLabel
@@ -492,7 +496,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
      */
     private fun drawClockFonts(current: Session, sets: List<Session.ClockSet>, typeface: android.graphics.Typeface,
         request: ClockFontRequest, saved: SessionLineage): Map<Session.ClockSet, ArtworkFont> {
-        val vendor = saved.copy(artworkFonts = null, artworkTints = null)
+        val vendor = saved.copy(artworkFonts = null, artworkTints = null, spriteFrames = null)
         class Resolved(val set: Session.ClockSet, val pristine: ContainerEntry, val origins: Map<Int, ImageRecord>) {
             val first = origins.values.first()
             val frames by lazy(LazyThreadSafetyMode.NONE) {
@@ -2192,6 +2196,76 @@ class WatchFaceRepositoryImpl @Inject constructor(
         }
     }
 
+    private data class SpriteArtwork(
+        val entry: ContainerEntry,
+        val key: String,
+        val images: List<ImageRecord>,
+        val origins: Map<Int, ImageRecord>,
+    )
+
+    private fun spriteArtwork(current: Session, target: SpriteFrameTarget): SpriteArtwork {
+        if (current.projectId != target.projectId || current.selectedVariantName != target.variant) {
+            throw WatchFaceException("The project or style changed. Open the sprite frames again.")
+        }
+        val entry = current.currentContainer.entryByBasename(target.variant)
+        val record = FaceRecordParser.scanWidgets(entry).singleOrNull {
+            it.globalIndex == target.index && it.widgetType == WIDGET_SPRITE &&
+                it.sequenceId == target.sequenceId && it.x == target.x && it.y == target.y
+        } ?: throw WatchFaceException("This sprite changed. Select it again.")
+        val key = current.artworkKey(target.variant, target.index)
+            ?: throw WatchFaceException("This sprite's original frames are missing.")
+        val pristine = current.pristineWidgets(listOf(target.variant), target.variant, target.index).getValue(target.variant)
+        val images = SpriteFrameArtwork.images(entry, record)
+        val origins = StructuralEditor.frameOrigins(entry, pristine.entry, pristine.sources, target.index)
+            ?: throw WatchFaceException("This sprite's original frames are missing.")
+        if (FaceRecordParser.backgroundImage(entry)?.index in origins.keys) {
+            throw WatchFaceException("This sprite shares artwork with the background.")
+        }
+        return SpriteArtwork(entry, key, images, origins)
+    }
+
+    override suspend fun spriteFrames(target: SpriteFrameTarget): List<SpriteFrame> = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val current = requireSession()
+            val sprite = spriteArtwork(current, target)
+            val used = SpriteFrameArtwork.imagesUsedByOtherWidgets(sprite.entry, target.index)
+            val positions = sprite.images.indices.groupBy { sprite.images[it].index }
+            val previews = sprite.images.distinctBy { it.index }.associate { it.index to FaceRecordParser.decodeImage(sprite.entry, it) }
+            val saved = current.identities().spriteFrames?.get(sprite.key).orEmpty()
+            sprite.images.mapIndexed { index, image ->
+                val original = sprite.origins.getValue(image.index)
+                SpriteFrame(index, previews.getValue(image.index), positions.getValue(image.index).filter { it != index },
+                    image.index in used, original.index in saved, original.format == IMAGE_RGB565)
+            }
+        }
+    }
+
+    override suspend fun setSpriteFrame(
+        target: SpriteFrameTarget,
+        frameIndex: Int,
+        imageUri: String?,
+    ): EditorSnapshot = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val current = requireSession()
+            val sprite = spriteArtwork(current, target)
+            val image = sprite.images.getOrNull(frameIndex) ?: throw WatchFaceException("This sprite frame is missing.")
+            val original = sprite.origins.getValue(image.index)
+            val encoded = imageUri?.let { uri ->
+                val pixels = withContext(Dispatchers.IO) { imageSource.decodeScaled(uri, original.width, original.height) }
+                SpriteFrameArtwork.encode(original, pixels)
+            }
+            val before = current.identities()
+            val saved = before.withSpriteFrame(sprite.key, original.index, encoded)
+            if (before == saved) return@withLock current.labelled(current.snapshot(target.variant))
+            val pristine = current.pristineWidgets(listOf(target.variant), target.variant, target.index, saved).getValue(target.variant)
+            val edit = StructuralEditor.redrawArtwork(current.currentContainer, listOf(
+                StructuralEditor.ArtworkRedraw(target.variant, target.index, pristine, saved.turn(sprite.key), setOf(image.index)),
+            ))
+            commit(current, edit.container, edit.audit("Sprite frame changed " + editScope(target.variant, false)),
+                target.variant, lineage = saved, kind = EditKind.SPRITE_FRAME)
+        }
+    }
+
     private suspend fun tintWidgetArtwork(
         current: Session,
         indices: Map<String, Int>,
@@ -2830,14 +2904,17 @@ class WatchFaceRepositoryImpl @Inject constructor(
         val previousVariant = current.selectedVariantName
         val previousOrigins = current.importOrigins
         val previousLineage = current.lineage
-        val candidateLineage = lineage.withResources(current.originalContainer, container)
+        val candidate = if (previousLineage == null && current.currentFile != null) {
+            LegacyFontBindings.preserveOriginals(current.originalContainer, container)
+        } else container
+        val candidateLineage = lineage.withResources(current.originalContainer, candidate)
             .withoutStaleTurns(importOrigins)
-        current.currentContainer = container
+        current.currentContainer = candidate
         current.importOrigins = importOrigins
         current.lineage = candidateLineage
         current.audit = audit
         return try {
-            current.lineage!!.validate(current.originalContainer, container, importOrigins)
+            current.lineage!!.validate(current.originalContainer, candidate, importOrigins)
             val mapping = variantMappings ?: FaceResources.variantEntries(previousContainer).associate { it.basename to it.basename }
             if (variantMappings != null) {
                 val styles = FaceResources.selectableStyles(previousContainer).map { it.basename }
@@ -3086,6 +3163,7 @@ class WatchFaceRepositoryImpl @Inject constructor(
     // font is 6 for the same reason: dropped, the next resize would draw the old digits back.
     private fun storedState(current: Session) = StoredSessionState(
         schema = when {
+            !current.identities().spriteFrames.isNullOrEmpty() -> 8
             !current.identities().artworkTints.isNullOrEmpty() -> 7
             !current.identities().artworkFonts.isNullOrEmpty() -> 6
             current.importOrigins?.hasPictures == true -> 5
@@ -3647,10 +3725,17 @@ class WatchFaceRepositoryImpl @Inject constructor(
         private fun overlayArtwork(entry: ContainerEntry, saved: SessionLineage, matches: (String) -> Boolean): ContainerEntry {
             val fonts = saved.artworkFonts.orEmpty().filterKeys(matches)
             val tints = saved.artworkTints.orEmpty().filterKeys(matches)
+            val replacements = saved.spriteFrames.orEmpty().filterKeys(matches)
             val styledFonts = fonts.map { (key, font) ->
                 tints[key]?.let { font.copy(colour = it.colour) } ?: font
             }
-            return ArtworkTint.overlay(ClockDigits.overlay(entry, styledFonts), (tints - fonts.keys).values)
+            val base = ClockDigits.overlay(entry, styledFonts)
+            val drawn = SpriteFrameArtwork.overlay(base, replacements.values.flatMap { it.entries }.associate { it.toPair() })
+            val appliedTints = tints.mapNotNull { (key, tint) ->
+                if (key !in fonts) tint else tint.frames.intersect(replacements[key].orEmpty().keys)
+                    .takeIf { it.isNotEmpty() }?.let { tint.copy(frames = it) }
+            }
+            return ArtworkTint.overlay(drawn, appliedTints)
         }
 
         /** One set of [variant]'s clock pictures, the widget it is edited through, and where its font is kept. */
@@ -4419,11 +4504,13 @@ private data class StoredSessionState(
             (importOrigins?.hasPictures != true || schema >= 5) &&
             (schema != 6 || lineage?.artworkFonts != null) &&
             (lineage?.artworkFonts == null || schema >= 6) &&
-            (schema >= 7) == (lineage?.artworkTints != null)
+            (schema != 7 || lineage?.artworkTints != null) &&
+            (lineage?.artworkTints == null || schema >= 7) &&
+            (schema >= 8) == (lineage?.spriteFrames != null)
 
     companion object {
         /** The newest session schema this build writes and reads. */
-        const val NEWEST = 7
+        const val NEWEST = 8
     }
 }
 

@@ -34,6 +34,8 @@ data class SessionLineage(
     val artworkFonts: Map<String, ArtworkFont>? = null,
     /** Tint and original frame indices for each shared artwork pool. */
     val artworkTints: Map<String, ArtworkTint>? = null,
+    /** Replacement palette/sample bytes, by artwork key and original image index. */
+    val spriteFrames: Map<String, Map<Int, String>>? = null,
 ) {
     fun turn(key: String): Int = artworkTurns?.get(key) ?: 0
 
@@ -47,6 +49,13 @@ data class SessionLineage(
     fun withTint(key: String, tint: ArtworkTint?): SessionLineage {
         val next = artworkTints.orEmpty() - key + (tint?.let { mapOf(key to it) } ?: emptyMap())
         return copy(artworkTints = next.ifEmpty { null })
+    }
+
+    fun withSpriteFrame(key: String, index: Int, encoded: String?): SessionLineage {
+        val frames = spriteFrames?.get(key).orEmpty() - index
+        val updated = if (encoded == null) frames else frames + (index to encoded)
+        val all = spriteFrames.orEmpty() - key
+        return copy(spriteFrames = (if (updated.isEmpty()) all else all + (key to updated)).ifEmpty { null })
     }
 
     fun withTurn(key: String, tenths: Int): SessionLineage {
@@ -64,7 +73,8 @@ data class SessionLineage(
         }
         return copy(artworkTurns = artworkTurns.orEmpty().filterKeys(::live).ifEmpty { null },
             artworkFonts = artworkFonts.orEmpty().filterKeys(::live).ifEmpty { null },
-            artworkTints = artworkTints.orEmpty().filterKeys(::live).ifEmpty { null })
+            artworkTints = artworkTints.orEmpty().filterKeys(::live).ifEmpty { null },
+            spriteFrames = spriteFrames.orEmpty().filterKeys(::live).ifEmpty { null })
     }
 
     fun remap(variant: String, mapping: (Int) -> Int?) = copy(widgets = widgets +
@@ -145,6 +155,11 @@ data class SessionLineage(
                 }
             }
         }
+        spriteFrames?.forEach { (key, frames) ->
+            val entry = artworkEntry(key)
+            require(entry != null && frames.isNotEmpty()) { "Saved sprite frames are missing their original artwork." }
+            SpriteFrameArtwork.overlay(entry, frames)
+        }
         if (styles.size != originalStyles.size) {
             val setting = current.entryByBasename("setting.bin")
             require(SettingRecord.parse(setting).styleCount == styles.size &&
@@ -185,7 +200,8 @@ data class SessionLineage(
             !key.startsWith(NATIVE) || key.removePrefix(NATIVE).substringBeforeLast(':') in retained.variants.values
         return retained.copy(artworkTurns = artworkTurns?.filterKeys(::survives)?.ifEmpty { null },
             artworkFonts = artworkFonts?.filterKeys(::survives)?.ifEmpty { null },
-            artworkTints = artworkTints?.filterKeys(::survives)?.ifEmpty { null })
+            artworkTints = artworkTints?.filterKeys(::survives)?.ifEmpty { null },
+            spriteFrames = spriteFrames?.filterKeys(::survives)?.ifEmpty { null })
     }
 
     fun withResources(original: Fit3Container, current: Fit3Container) =
